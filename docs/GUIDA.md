@@ -38,6 +38,17 @@ All'avvio si apre uno **show dimostrativo**: 6 PAR RGBW e 4 teste mobili, già p
 - **Marcatore**: crea un punto con nome, richiamabile da QLab (`/haty/cue "nome"`) o con **GO**.
 - **Scorciatoie**: barra spaziatrice = play/pausa · ⌘. = stop · ⌘↩ = GO · ⇧⌘B = blackout · ⌘S = salva.
 
+## 4b. Stage e location
+
+Nella sezione **Stage e location** componi il palco e vedi come rende la programmazione luci nel posto dove suonerai.
+
+- **Location**: club, teatro, palco festival, angolo di un vicolo, chiosco sul mare, festa in spiaggia, piazza, terrazza (rooftop), giardino/matrimonio, chiesa. Ogni location ha un ambiente 3D stilizzato e misure di partenza.
+- **Misure** (in metri): larghezza, profondità, altezza del palco e altezza dell'americana. Pianta e 3D si adattano subito.
+- **Musicisti e strumenti**: cantante, chitarrista, bassista, batterista, tastierista, violinista e altri, senza limite di numero. Poi batteria, tastiera, piano, ampli, aste microfono, monitor, casse PA, consolle DJ, pedane, ledwall, macchina del fumo e altro. *Template band* inserisce una formazione rock completa.
+- **Luci**: scegli un tipo pronto (PAR LED, wash frontale, controluce/rim light, PAR 64 a incandescenza, Fresnel, sagomatore, strobo, blinder, barra LED, tubo LED, lampadina da festone, teste mobili spot/wash/beam, laser). Con *Dalla libreria* puoi usare qualsiasi faro importato da Open Fixture Library (migliaia di modelli di tutte le marche). Ogni faro viene patchato in automatico su un indirizzo libero.
+- **Pianta**: trascina oggetti e fari per posizionarli; la griglia è di 1 metro. Nell'inspector imposti nome, rotazione, colore, forma del faro, montaggio (americana, a terra, su stativo) e puntamento (centro palco, giù, pubblico, fondale, su).
+- **3D**: le inquadrature *Pubblico, Regia, Dall'alto, Laterale, Dal palco* mostrano i fasci animati in tempo reale durante la riproduzione. La stessa vista c'è anche sotto la timeline (3D / Pianta / 2D).
+
 ## 5. Uscite DMX
 
 | Uscita | Quando usarla |

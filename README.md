@@ -51,7 +51,8 @@ Il file finisce in `dist/`. Per aprire il progetto in Xcode basta aprire la cart
 3. **Timeline e palco**: guarda il risultato e ritoccalo. Selezioni e trascini i clip, li modifichi nell'inspector, aggiungi tracce, effetti e marcatori.
 4. **Uscite DMX**: aggiungi Art-Net, sACN o un'interfaccia USB, poi premi *Applica*. Il monitor DMX mostra i valori in uscita.
 5. **Rimappatura**: in un'altra location sostituisci i fari, oppure inserisci l'inventario e lascia calcolare l'abbinamento al programma.
-6. **QLab / OSC**: avvia il server OSC e crea in QLab le Network Cue (vedi [docs/QLAB.md](docs/QLAB.md)).
+6. **Stage e location**: scegli la location (club, teatro, festival, spiaggia…), inserisci le misure, posiziona musicisti, strumenti e luci, e guarda il risultato in 3D.
+7. **QLab / OSC**: avvia il server OSC e crea in QLab le Network Cue (vedi [docs/QLAB.md](docs/QLAB.md)).
 
 La guida completa è in [docs/GUIDA.md](docs/GUIDA.md).
 

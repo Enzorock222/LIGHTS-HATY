@@ -45,7 +45,9 @@
 
 ## Tappa 6: visualizzazione e distribuzione
 
-- [ ] Vista **3D** del palco (SceneKit/RealityKit) con fumo e fasci volumetrici.
+- [x] Vista **3D** del palco (SceneKit) con location, musicisti, strumenti e fasci animati.
+- [ ] Fumo/haze volumetrico più realistico.
+- [ ] Import di fari **GDTF** (oltre 10.000 modelli professionali, con forme 3D reali dei produttori).
 - [ ] App **iPad** come telecomando e monitor (stesso motore `LightsCore`).
 - [ ] Firma e notarizzazione Apple (Developer ID), per installare senza l'avviso di Gatekeeper.
 - [ ] Aggiornamenti automatici (Sparkle).
