@@ -16,7 +16,7 @@ Un'app per **macOS** che serve a programmare le luci di uno show **sincronizzate
 
 ## Installare l'app su un altro Mac (file .dmg)
 
-1. Apri la pagina del repository su GitHub → **Actions** → l'ultima esecuzione verde di **Build** → scarica l'artefatto **LightsHaty-dmg** (è uno zip che contiene il `.dmg`).
+1. Apri la pagina del repository su GitHub → **Actions** → l'ultima esecuzione verde di **Build** → scarica uno degli artefatti **LightsHaty-dmg-…** (sono zip con dentro il `.dmg`, identici: il DMG funziona su Mac Apple Silicon e Intel).
    Quando viene pubblicato un tag di versione (per esempio `v0.1.0`), il `.dmg` compare anche nella pagina **Releases**.
 2. Apri il `.dmg` e trascina **Lights Haty** nella cartella **Applicazioni**.
 3. **Al primo avvio**: l'app non è firmata con un certificato Apple Developer, quindi macOS la blocca. Fai **clic destro → Apri → Apri**. Se non basta, vai in *Impostazioni di Sistema → Privacy e sicurezza → "Apri comunque"*.

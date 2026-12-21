@@ -13,16 +13,22 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.0-jammy
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: swift test
 
   macos:
-    name: App macOS + DMG
-    runs-on: macos-15
+    name: App macOS + DMG (${{ matrix.runner }})
+    # Due tipi di Mac virtuali: basta che uno sia disponibile (il DMG è universale in entrambi i casi).
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Versione Swift
         run: swift --version
       - name: Test
@@ -36,7 +42,7 @@ jobs:
         run: scripts/build_dmg.sh "${{ steps.ver.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: LightsHaty-dmg
+          name: LightsHaty-dmg-${{ matrix.runner }}
           path: dist/*.dmg
       - name: Pubblica release
         if: startsWith(github.ref, 'refs/tags/v')
