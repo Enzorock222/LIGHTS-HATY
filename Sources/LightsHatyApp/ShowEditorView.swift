@@ -156,10 +156,11 @@ struct ShowTimelineView: View {
                 if !wf.isEmpty {
                     let dx = a.duration * pps / Double(wf.count)
                     var path = Path()
-                    let mid = rh + wh / 2
+                    let mid = Double(rh) + Double(wh) / 2
+                    let halfHeight = Double(wh) / 2 - 4
                     for (i, v) in wf.enumerated() {
                         let x = Double(i) * dx
-                        let h = Double(v) * (wh / 2 - 4)
+                        let h = Double(v) * halfHeight
                         path.addRect(CGRect(x: x, y: mid - h, width: max(1, dx * 0.8), height: h * 2))
                     }
                     ctx.fill(path, with: .color(Color(white: 0.55)))
