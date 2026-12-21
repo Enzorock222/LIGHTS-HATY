@@ -17,6 +17,23 @@ final class PlaybackState: ObservableObject {
     @Published var states: [UUID: FixtureState] = [:]
 }
 
+enum StageSelection: Equatable {
+    case fixture(UUID)
+    case prop(UUID)
+}
+
+enum StagePreviewMode: String, CaseIterable, Identifiable {
+    case threeD, plan, flat
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .threeD: return "3D"
+        case .plan: return "Pianta"
+        case .flat: return "2D"
+        }
+    }
+}
+
 struct SelectedClip: Equatable {
     var trackID: UUID
     var clipID: UUID
@@ -29,11 +46,12 @@ struct SetlistEntry: Codable, Identifiable, Hashable {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case show, patch, library, audio, remap, outputs, qlab
+    case show, stage, patch, library, audio, remap, outputs, qlab
     var id: String { rawValue }
     var title: String {
         switch self {
         case .show: return "Timeline e palco"
+        case .stage: return "Stage e location"
         case .patch: return "Patch e gruppi"
         case .library: return "Libreria fari"
         case .audio: return "Audio e auto-programmazione"
@@ -45,6 +63,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .show: return "timeline.selection"
+        case .stage: return "theatermasks"
         case .patch: return "square.grid.3x2"
         case .library: return "books.vertical"
         case .audio: return "waveform"
@@ -70,6 +89,12 @@ final class AppModel: ObservableObject {
     @Published var selectedTrackID: UUID?
     @Published var pixelsPerSecond: Double = 40
     @Published var snapToBeat = true
+
+    // MARK: Stage
+    @Published var stageSelection: StageSelection?
+    @Published var cameraPreset: CameraPreset = .audience
+    @Published var cameraToken = 0
+    @Published var stagePreviewMode: StagePreviewMode = .threeD
 
     // MARK: Audio
     @Published var analysis: AudioAnalysis?
@@ -476,6 +501,112 @@ final class AppModel: ObservableObject {
         markDirty()
     }
 
+    // MARK: - Stage
+
+    func setVenue(_ v: VenueKind) {
+        var l = show.layout
+        l.venue = v
+        l.dimensions = v.defaultDimensions
+        show.layout = l
+        cameraToken += 1
+    }
+
+    func updateDimensions(_ change: (inout StageDimensions) -> Void) {
+        var l = show.layout
+        var d = l.dimensions
+        change(&d)
+        l.dimensions = StageDimensions(width: d.width, depth: d.depth, deckHeight: d.deckHeight, trussHeight: d.trussHeight)
+        show.layout = l
+    }
+
+    func addProp(_ kind: PropKind) {
+        var l = show.layout
+        let n = l.props.filter { $0.kind == kind }.count
+        let xs = [0.5, 0.35, 0.65, 0.2, 0.8, 0.5, 0.1, 0.9]
+        let depth: Double
+        switch kind.category {
+        case .musicians: depth = 0.6
+        case .instruments: depth = 0.45
+        case .audio: depth = kind == .monitorWedge ? 0.9 : 0.95
+        case .stage: depth = 0.08
+        }
+        let name = n == 0 ? kind.displayName : "\(kind.displayName) \(n + 1)"
+        let prop = StageProp(kind: kind, name: name, position: StagePosition(x: xs[n % xs.count], y: depth),
+                             rotation: kind == .monitorWedge ? 180 : 0)
+        l.props.append(prop)
+        show.layout = l
+        stageSelection = .prop(prop.id)
+    }
+
+    func applyBandTemplate() {
+        let band = StageLayout.band(venue: show.layout.venue)
+        var l = show.layout
+        l.props += band.props
+        show.layout = l
+    }
+
+    func addLight(_ preset: LightPreset) {
+        guard let profile = library.profile(id: preset.profileID) else { return }
+        let mode = profile.mode(named: preset.modeName) ?? profile.modes[0]
+        let sameRow = show.fixtures.filter { abs($0.position.y - preset.suggestedDepth) < 0.08 }.count
+        let xs = [0.5, 0.3, 0.7, 0.15, 0.85, 0.4, 0.6, 0.05, 0.95, 0.22, 0.78]
+        var universe = 1
+        var addr = Patcher.nextFreeAddress(in: show.fixtures, universe: universe, footprint: mode.footprint, library: library)
+        while addr == nil && universe < 64 {
+            universe += 1
+            addr = Patcher.nextFreeAddress(in: show.fixtures, universe: universe, footprint: mode.footprint, library: library)
+        }
+        let count = show.fixtures.filter { $0.name.hasPrefix(preset.name) }.count
+        let f = PatchedFixture(name: "\(preset.name) \(count + 1)", profileID: profile.id, modeName: mode.name,
+                               universe: universe, address: addr ?? 1,
+                               position: StagePosition(x: xs[sameRow % xs.count], y: preset.suggestedDepth),
+                               shape: preset.shape, mount: preset.mount, aim: preset.aim)
+        show.fixtures.append(f)
+        if let gi = show.groups.firstIndex(where: { $0.name == preset.name }) {
+            show.groups[gi].fixtureIDs.append(f.id)
+        } else {
+            show.groups.append(FixtureGroup(name: preset.name, fixtureIDs: [f.id]))
+        }
+        show.embedProfiles(from: library)
+        stageSelection = .fixture(f.id)
+    }
+
+    func deleteStageSelection() {
+        switch stageSelection {
+        case .fixture(let id): removeFixtures([id])
+        case .prop(let id):
+            var l = show.layout
+            l.props.removeAll { $0.id == id }
+            show.layout = l
+        case .none: break
+        }
+        stageSelection = nil
+    }
+
+    func duplicateStageSelection() {
+        switch stageSelection {
+        case .prop(let id):
+            var l = show.layout
+            guard var p = l.props.first(where: { $0.id == id }) else { return }
+            p.id = UUID()
+            p.position.x = min(1.2, p.position.x + 0.08)
+            l.props.append(p)
+            show.layout = l
+            stageSelection = .prop(p.id)
+        case .fixture(let id):
+            guard var f = show.fixtures.first(where: { $0.id == id }),
+                  let mode = library.profile(id: f.profileID)?.mode(named: f.modeName) else { return }
+            f.id = UUID()
+            f.position.x = min(1.3, f.position.x + 0.08)
+            f.name += " copia"
+            f.address = Patcher.nextFreeAddress(in: show.fixtures, universe: f.universe, footprint: mode.footprint, library: library) ?? f.address
+            show.fixtures.append(f)
+            for g in show.groups.indices where show.groups[g].fixtureIDs.contains(id) { show.groups[g].fixtureIDs.append(f.id) }
+            stageSelection = .fixture(f.id)
+        case .none: break
+        }
+    }
+
     // MARK: - Patch
 
     func addFixtures(profile: FixtureProfile, modeName: String, count: Int, universe: Int, namePrefix: String) {
@@ -599,7 +730,7 @@ final class AppModel: ObservableObject {
         var s = Show(name: "Demo", duration: 64, bpm: 124)
         for i in 0..<6 {
             s.fixtures.append(PatchedFixture(name: "PAR \(i + 1)", profileID: BuiltinFixtures.rgbwPar.id, modeName: "8ch",
-                                             position: StagePosition(x: 0.1 + 0.16 * Double(i), y: 0.8)))
+                                             position: StagePosition(x: 0.1 + 0.16 * Double(i), y: 0.92)))
         }
         for i in 0..<4 {
             s.fixtures.append(PatchedFixture(name: "Spot \(i + 1)", profileID: BuiltinFixtures.movingHeadSpot.id, modeName: "16ch",
@@ -626,6 +757,7 @@ final class AppModel: ObservableObject {
                 Clip(start: bar * 8, duration: bar * 16, effect: Effect(kind: .circle, periodBeats: 4, spread: 0.25, amplitude: 0.25)),
             ]),
         ]
+        s.stage = StageLayout.band(venue: .club)
         s.cues = [CueMarker(name: "Intro", time: 0), CueMarker(name: "Strofa", time: bar * 4),
                   CueMarker(name: "Ritornello", time: bar * 8), CueMarker(name: "Finale", time: bar * 16)]
         s.embedProfiles(from: library)

@@ -18,10 +18,21 @@ public struct PatchedFixture: Codable, Hashable, Sendable, Identifiable {
     public var universe: Int
     /// Indirizzo di partenza (1...512).
     public var address: Int
+    /// Posizione in pianta, normalizzata sul palco: x 0 = sinistra, 1 = destra (vista dal pubblico);
+    /// y 0 = fondo palco, 1 = bordo del palco, > 1 = zona pubblico (es. americana FOH).
     public var position: StagePosition
+    /// Forma 3D (nil = dedotta dal profilo).
+    public var shape: FixtureShape?
+    /// Montaggio (nil = americana).
+    public var mount: FixtureMount?
+    /// Altezza in metri dal pavimento della sala (nil = automatica secondo il montaggio).
+    public var height: Double?
+    /// Puntamento di base (nil = automatico secondo il tipo di faro).
+    public var aim: FixtureAim?
 
     public init(id: UUID = UUID(), name: String, profileID: String, modeName: String,
-                universe: Int = 1, address: Int = 1, position: StagePosition = .init(x: 0.5, y: 0.5)) {
+                universe: Int = 1, address: Int = 1, position: StagePosition = .init(x: 0.5, y: 0.5),
+                shape: FixtureShape? = nil, mount: FixtureMount? = nil, height: Double? = nil, aim: FixtureAim? = nil) {
         self.id = id
         self.name = name
         self.profileID = profileID
@@ -29,6 +40,10 @@ public struct PatchedFixture: Codable, Hashable, Sendable, Identifiable {
         self.universe = universe
         self.address = address
         self.position = position
+        self.shape = shape
+        self.mount = mount
+        self.height = height
+        self.aim = aim
     }
 }
 
@@ -181,6 +196,14 @@ public struct Show: Codable, Hashable, Sendable {
     public var cues: [CueMarker]
     /// Profili usati dallo show, copiati nel file così che si apra anche su un altro Mac.
     public var embeddedProfiles: [FixtureProfile]
+    /// Location e composizione del palco (facoltativo nei file delle versioni precedenti).
+    public var stage: StageLayout?
+
+    /// Layout del palco, con un valore predefinito se il file non lo contiene.
+    public var layout: StageLayout {
+        get { stage ?? StageLayout() }
+        set { stage = newValue }
+    }
 
     public init(name: String = "Nuovo show", duration: TimeInterval = 180, bpm: Double = 120) {
         self.version = Show.currentVersion
@@ -193,6 +216,7 @@ public struct Show: Codable, Hashable, Sendable {
         self.tracks = []
         self.cues = []
         self.embeddedProfiles = []
+        self.stage = StageLayout()
     }
 
     public func fixture(_ id: UUID) -> PatchedFixture? { fixtures.first { $0.id == id } }

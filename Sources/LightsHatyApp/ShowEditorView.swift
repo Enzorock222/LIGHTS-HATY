@@ -7,8 +7,8 @@ struct ShowEditorView: View {
     var body: some View {
         HStack(spacing: 0) {
             VSplitView {
-                StageView()
-                    .frame(minHeight: 180, idealHeight: 300)
+                StagePreview()
+                    .frame(minHeight: 180, idealHeight: 320)
                 ShowTimelineView()
                     .frame(minHeight: 200, idealHeight: 340)
             }

@@ -166,8 +166,71 @@ public enum BuiltinFixtures {
             C("Velocità P/T", .panTiltSpeed), C("Controllo", .control),
         ])], panRange: 540, tiltRange: 265)
 
+    public static let par64 = FixtureProfile(
+        id: "generic/par64", manufacturer: "Generico", model: "PAR 64 a incandescenza (1000 W)", category: .dimmer,
+        modes: [FixtureMode(name: "1ch", channels: [C("Dimmer", .intensity)])])
+
+    public static let fresnel = FixtureProfile(
+        id: "generic/fresnel", manufacturer: "Generico", model: "Fresnel alogeno teatrale", category: .dimmer,
+        modes: [FixtureMode(name: "1ch", channels: [C("Dimmer", .intensity)])])
+
+    public static let profileSpot = FixtureProfile(
+        id: "generic/profile-led", manufacturer: "Generico", model: "Sagomatore LED (profile)", category: .spot,
+        modes: [FixtureMode(name: "6ch", channels: [C("Dimmer", .intensity), C("Rosso", .red), C("Verde", .green),
+                                                     C("Blu", .blue), C("Bianco", .white), C("Strobo", .strobe)])])
+
+    public static let blinder = FixtureProfile(
+        id: "generic/blinder", manufacturer: "Generico", model: "Blinder 2 lampade", category: .dimmer,
+        modes: [FixtureMode(name: "2ch", channels: [C("Lampada 1", .intensity), C("Lampada 2", .intensity)])])
+
+    public static let pixelTube = FixtureProfile(
+        id: "generic/pixel-tube", manufacturer: "Generico", model: "Tubo LED RGB", category: .pixel,
+        modes: [FixtureMode(name: "5ch", channels: [C("Dimmer", .intensity), C("Rosso", .red), C("Verde", .green),
+                                                     C("Blu", .blue), C("Strobo", .strobe)])])
+
+    public static let smartBulb = FixtureProfile(
+        id: "generic/smart-bulb", manufacturer: "Generico", model: "Lampadina RGB (DMX / smart)", category: .smartBulb,
+        modes: [FixtureMode(name: "4ch", channels: [C("Dimmer", .intensity), C("Rosso", .red), C("Verde", .green), C("Blu", .blue)])])
+
+    public static let laser = FixtureProfile(
+        id: "generic/laser-rgb", manufacturer: "Generico", model: "Laser RGB DMX", category: .laser,
+        modes: [FixtureMode(name: "6ch", channels: [C("Modo", .control), C("Dimmer", .intensity), C("Rosso", .red),
+                                                     C("Verde", .green), C("Blu", .blue), C("Effetto", .effect)])])
+
     public static let all: [FixtureProfile] = [
-        dimmer, rgbPar, rgbwPar, rgbwauvPar, ledBar, strobe, tunableWhite,
-        movingHeadSpot, movingHeadWash, beam, cmySpot,
+        dimmer, par64, fresnel, blinder, rgbPar, rgbwPar, rgbwauvPar, ledBar, pixelTube, strobe, tunableWhite,
+        profileSpot, smartBulb, laser, movingHeadSpot, movingHeadWash, beam, cmySpot,
+    ]
+}
+
+/// Tipi di luce pronti da inserire sullo stage con un click.
+public struct LightPreset: Hashable, Sendable, Identifiable {
+    public var id: String { name }
+    public var name: String
+    public var profileID: String
+    public var modeName: String
+    public var shape: FixtureShape
+    public var mount: FixtureMount
+    public var aim: FixtureAim?
+    /// Profondità suggerita in pianta (0 = fondo, 1 = bordo palco, > 1 = pubblico).
+    public var suggestedDepth: Double
+
+    public static let all: [LightPreset] = [
+        LightPreset(name: "PAR LED RGBW", profileID: BuiltinFixtures.rgbwPar.id, modeName: "8ch", shape: .par, mount: .truss, aim: nil, suggestedDepth: 0.75),
+        LightPreset(name: "Wash frontale (FOH)", profileID: BuiltinFixtures.rgbwauvPar.id, modeName: "8ch", shape: .par, mount: .truss, aim: .stageCenter, suggestedDepth: 1.6),
+        LightPreset(name: "Controluce (rim light)", profileID: BuiltinFixtures.rgbwPar.id, modeName: "8ch", shape: .par, mount: .truss, aim: .stageCenter, suggestedDepth: 0.03),
+        LightPreset(name: "Lampada calda a incandescenza (PAR 64)", profileID: BuiltinFixtures.par64.id, modeName: "1ch", shape: .par, mount: .truss, aim: nil, suggestedDepth: 0.6),
+        LightPreset(name: "Fresnel teatrale", profileID: BuiltinFixtures.fresnel.id, modeName: "1ch", shape: .fresnel, mount: .truss, aim: nil, suggestedDepth: 1.3),
+        LightPreset(name: "Sagomatore (profile)", profileID: BuiltinFixtures.profileSpot.id, modeName: "6ch", shape: .profile, mount: .truss, aim: nil, suggestedDepth: 1.8),
+        LightPreset(name: "Strobo", profileID: BuiltinFixtures.strobe.id, modeName: "2ch", shape: .strobe, mount: .truss, aim: .audience, suggestedDepth: 0.4),
+        LightPreset(name: "Blinder", profileID: BuiltinFixtures.blinder.id, modeName: "2ch", shape: .blinder, mount: .floor, aim: .audience, suggestedDepth: 0.95),
+        LightPreset(name: "Barra LED", profileID: BuiltinFixtures.ledBar.id, modeName: "4ch", shape: .bar, mount: .floor, aim: .backdrop, suggestedDepth: 0.05),
+        LightPreset(name: "Tubo LED", profileID: BuiltinFixtures.pixelTube.id, modeName: "5ch", shape: .tube, mount: .stand, aim: nil, suggestedDepth: 0.1),
+        LightPreset(name: "Lampadina (festone)", profileID: BuiltinFixtures.smartBulb.id, modeName: "4ch", shape: .bulb, mount: .truss, aim: .down, suggestedDepth: 1.2),
+        LightPreset(name: "Testa mobile Spot", profileID: BuiltinFixtures.movingHeadSpot.id, modeName: "16ch", shape: .movingHead, mount: .truss, aim: nil, suggestedDepth: 0.35),
+        LightPreset(name: "Testa mobile Wash", profileID: BuiltinFixtures.movingHeadWash.id, modeName: "14ch", shape: .movingHead, mount: .truss, aim: nil, suggestedDepth: 0.55),
+        LightPreset(name: "Testa mobile Beam (a terra)", profileID: BuiltinFixtures.beam.id, modeName: "12ch", shape: .movingHead, mount: .floor, aim: nil, suggestedDepth: 0.08),
+        LightPreset(name: "Spot CMY professionale", profileID: BuiltinFixtures.cmySpot.id, modeName: "20ch", shape: .movingHead, mount: .truss, aim: nil, suggestedDepth: 0.2),
+        LightPreset(name: "Laser", profileID: BuiltinFixtures.laser.id, modeName: "6ch", shape: .laser, mount: .floor, aim: .audience, suggestedDepth: 0.02),
     ]
 }

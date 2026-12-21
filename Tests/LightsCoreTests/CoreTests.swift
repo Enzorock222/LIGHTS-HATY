@@ -319,3 +319,61 @@ final class AudioTests: XCTestCase {
         XCTAssertEqual(again.groups.count, out.groups.count)
     }
 }
+
+final class StageTests: XCTestCase {
+    func testOrientationRoundTrip() {
+        for d in [Vec3(0, -1, 0), Vec3(1, -1, 0), Vec3(0, -1, 1), Vec3(-2, 1, -3), Vec3(0.3, 2, 0.1)] {
+            let o = BeamOrientation.pointing(d)
+            let dir = o.direction
+            let n = d.length
+            XCTAssertEqual(dir.x, d.x / n, accuracy: 1e-9)
+            XCTAssertEqual(dir.y, d.y / n, accuracy: 1e-9)
+            XCTAssertEqual(dir.z, d.z / n, accuracy: 1e-9)
+        }
+    }
+
+    func testGeometryPositions() {
+        let g = StageGeometry(StageDimensions(width: 10, depth: 6, deckHeight: 1, trussHeight: 5))
+        var f = PatchedFixture(name: "A", profileID: BuiltinFixtures.rgbPar.id, modeName: "3ch", position: .init(x: 1, y: 1))
+        XCTAssertEqual(g.position(of: f), Vec3(5, 6, 3))
+        f.mount = .floor
+        XCTAssertEqual(g.position(of: f).y, 1.15, accuracy: 1e-9)
+        f.position = .init(x: 0.5, y: 2) // in mezzo al pubblico: pavimento a terra
+        XCTAssertEqual(g.position(of: f).y, 0.15, accuracy: 1e-9)
+        // un faro sull'americana anteriore punta verso il fondo e verso il basso
+        let front = PatchedFixture(name: "F", profileID: BuiltinFixtures.rgbPar.id, modeName: "3ch", position: .init(x: 0.5, y: 1.3))
+        let dir = g.baseOrientation(of: front, shape: .par).direction
+        XCTAssertLessThan(dir.y, 0)
+        XCTAssertLessThan(dir.z, 0)
+    }
+
+    func testOldShowFileStillOpens() throws {
+        let lib = FixtureLibrary()
+        var show = Show()
+        show.fixtures = [PatchedFixture(name: "A", profileID: BuiltinFixtures.rgbPar.id, modeName: "3ch")]
+        show.stage = nil
+        var json = try JSONSerialization.jsonObject(with: show.encoded()) as! [String: Any]
+        json.removeValue(forKey: "stage")
+        let data = try JSONSerialization.data(withJSONObject: json)
+        let back = try Show.decode(data)
+        XCTAssertNil(back.stage)
+        XCTAssertEqual(back.layout.venue, .club)
+        XCTAssertNil(back.fixtures[0].shape)
+        _ = lib
+    }
+
+    func testPresetsAndShapes() {
+        let lib = FixtureLibrary()
+        for p in LightPreset.all {
+            let prof = lib.profile(id: p.profileID)
+            XCTAssertNotNil(prof, p.name)
+            XCTAssertNotNil(prof?.mode(named: p.modeName).flatMap { $0.name == p.modeName ? $0 : nil }, p.name)
+        }
+        XCTAssertEqual(FixtureShape.defaultShape(for: BuiltinFixtures.movingHeadWash, mode: BuiltinFixtures.movingHeadWash.modes[0]), .movingHead)
+        XCTAssertEqual(FixtureShape.defaultShape(for: BuiltinFixtures.blinder, mode: nil), .blinder)
+        XCTAssertEqual(FixtureShape.defaultShape(for: BuiltinFixtures.pixelTube, mode: nil), .tube)
+        let band = StageLayout.band(venue: .theatre)
+        XCTAssertEqual(band.dimensions, VenueKind.theatre.defaultDimensions)
+        XCTAssertFalse(band.props.isEmpty)
+    }
+}
