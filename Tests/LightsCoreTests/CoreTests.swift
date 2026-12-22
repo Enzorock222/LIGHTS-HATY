@@ -377,3 +377,169 @@ final class StageTests: XCTestCase {
         XCTAssertFalse(band.props.isEmpty)
     }
 }
+
+// MARK: - Funzioni professionali
+
+final class ProFeatureTests: XCTestCase {
+    func testShapeWingsGroupsBlocks() {
+        let s = ShapeEffect(wings: 2)
+        // 8 fari, 2 ali speculari: 0↔7, 3↔4
+        XCTAssertEqual(s.effectiveIndex(0, of: 8).0, s.effectiveIndex(7, of: 8).0)
+        XCTAssertEqual(s.effectiveIndex(3, of: 8).0, s.effectiveIndex(4, of: 8).0)
+        let g = ShapeEffect(groups: 3)
+        XCTAssertEqual(g.effectiveIndex(4, of: 9).0, 1)
+        let b = ShapeEffect(blocks: 2)
+        XCTAssertEqual(b.effectiveIndex(2, of: 8).0, b.effectiveIndex(3, of: 8).0)
+        // shape intensità: fasi diverse sui fari con sfasamento 1
+        let e = Effect(kind: .shape, periodBeats: 1, shape: ShapeEffect(attribute: .intensity, wave: .sawUp, phaseSpread: 1))
+        let a0 = e.evaluate(progress: 0, beat: 0.25, time: 0, index: 0, count: 4).intensity ?? -1
+        let a1 = e.evaluate(progress: 0, beat: 0.25, time: 0, index: 1, count: 4).intensity ?? -1
+        XCTAssertEqual(a0, 0.25, accuracy: 0.01)
+        XCTAssertEqual(a1, 0.0, accuracy: 0.01)
+        XCTAssertTrue(Effect(kind: .shape, shape: ShapeEffect(attribute: .circle)).affectsMovement)
+    }
+
+    func testPixelCellsRenderSeparately() {
+        let lib = FixtureLibrary()
+        let profile = BuiltinFixtures.pixelBar8
+        let mode = profile.modes[0]
+        XCTAssertEqual(mode.cellCount, 8)
+        XCTAssertEqual(mode.footprint, 25)
+        var show = Show(name: "Pixel", duration: 10, bpm: 120)
+        show.fixtures = [PatchedFixture(name: "Barra", profileID: profile.id, modeName: mode.name, position: .init(x: 0.5, y: 0.9))]
+        show.tracks = [Track(name: "Pixel", clips: [Clip(start: 0, duration: 10, effect: Effect(kind: .pixel, periodBeats: 4,
+                                                                                         pixel: PixelEffect(pattern: .rainbow, scale: 1, cellSpanMeters: 4)))])]
+        let states = ShowEvaluator.evaluate(show, at: 1, library: lib)
+        let st = states[show.fixtures[0].id]!
+        XCTAssertEqual(st.cells?.count, 8)
+        XCTAssertNotEqual(st.cells?.first, st.cells?.last)
+        let v = DMXRenderer().channelValues(mode: mode, state: st, time: 1)
+        XCTAssertEqual(v.count, 25)
+        XCTAssertEqual(v[0], 255) // dimmer generale
+        XCTAssertNotEqual(Array(v[1...3]), Array(v[22...24]))
+        // senza celle: tutte uguali al colore generale
+        let flat = DMXRenderer().channelValues(mode: mode, state: FixtureState(intensity: 1, color: .red), time: 0)
+        XCTAssertEqual(flat[1], 255); XCTAssertEqual(flat[23], 0); XCTAssertEqual(flat[22], 255)
+    }
+
+    func testCueListTrackingFadeAndFollow() {
+        let lib = FixtureLibrary()
+        var show = sampleShow(library: lib)
+        let pars = show.fixtures.prefix(4).map(\.id)
+        let red = LookPalette(name: "Rosso", kind: .color, values: AttributeValues(color: .red))
+        show.paletteList = [red]
+        let c1 = Cue(number: 1, name: "Apertura", entries: [CueEntry(target: .fixtures(pars), paletteIDs: [red.id], values: AttributeValues(intensity: 1))], fadeTime: 0)
+        let c2 = Cue(number: 2, name: "Metà", entries: [CueEntry(target: .fixtures(pars), values: AttributeValues(intensity: 0.5))], fadeTime: 2)
+        let c3 = Cue(number: 3, name: "Auto", entries: [CueEntry(target: .fixtures(pars), values: AttributeValues(intensity: 0.2))], fadeTime: 0, trigger: .follow)
+        var list = CueList(name: "Main", cues: [c2, c1, c3])
+        show.cueListList = [list]
+        var engine = CueEngine()
+        let base = show.fixtures.reduce(into: [UUID: FixtureState]()) { $0[$1.id] = .off }
+
+        engine.go(list, show: show, now: 0)
+        var s = engine.apply(to: base, show: show, now: 0.1)
+        XCTAssertEqual(s[pars[0]]!.intensity, 1, accuracy: 0.001)
+        XCTAssertEqual(s[pars[0]]!.color, .red)
+
+        engine.go(list, show: show, now: 10)
+        s = engine.apply(to: base, show: show, now: 11)
+        XCTAssertEqual(s[pars[0]]!.intensity, 0.75, accuracy: 0.01) // metà dissolvenza
+        XCTAssertEqual(s[pars[0]]!.color, .red) // tracking: il rosso resta
+        // follow: la cue 3 parte da sola a fine dissolvenza della 2
+        engine.tick(show: show, now: 12.5)
+        XCTAssertEqual(engine.currentCue(of: list)?.number, 3)
+        s = engine.apply(to: base, show: show, now: 12.6)
+        XCTAssertEqual(s[pars[0]]!.intensity, 0.2, accuracy: 0.001)
+
+        // senza tracking il colore non viene ereditato
+        list.tracking = false
+        show.cueListList = [list]
+        engine.jump(list, number: 2, show: show, now: 20)
+        s = engine.apply(to: base, show: show, now: 30)
+        XCTAssertEqual(s[pars[0]]!.color, FixtureState.off.color)
+
+        engine.release(list, now: 40, fade: 0)
+        s = engine.apply(to: base, show: show, now: 41)
+        XCTAssertEqual(s[pars[0]]!.intensity, 0, accuracy: 0.001)
+
+        // il file con palette e cue list si salva e si riapre; un file vecchio senza cue si apre ancora
+        let reopened = try! Show.decode(show.encoded())
+        XCTAssertEqual(reopened.cueListList.first?.cues.count, 3)
+        XCTAssertEqual(reopened.paletteList.first?.name, "Rosso")
+    }
+
+    func testMTCDecoder() {
+        var d = MTCDecoder()
+        let tc = Timecode(hours: 1, minutes: 2, seconds: 3, frames: 10, rate: .fps25)
+        let ev = d.feed(MTCDecoder.quarterFrames(tc))
+        guard case .running(let got, let secs)? = ev.last else { return XCTFail("nessun timecode") }
+        XCTAssertEqual(got, tc)
+        XCTAssertEqual(secs, 3723 + 12.0 / 25, accuracy: 0.0001)
+        let full = d.feed(MTCDecoder.fullFrame(Timecode(hours: 0, minutes: 1, seconds: 0, frames: 0, rate: .fps30)))
+        XCTAssertEqual(full, [.locate(Timecode(hours: 0, minutes: 1, seconds: 0, frames: 0, rate: .fps30), seconds: 60)])
+        // sequenza interrotta: nessun evento
+        var d2 = MTCDecoder()
+        XCTAssertTrue(d2.feed(Array(MTCDecoder.quarterFrames(tc).dropFirst(4))).isEmpty)
+        XCTAssertEqual(Timecode.parse("01:00:00:00")?.totalSeconds, 3600)
+        XCTAssertEqual(Timecode(seconds: 61.5, rate: .fps25).text, "00:01:01:12")
+    }
+
+    func testOSCCueListCommands() {
+        XCTAssertEqual(ShowCommand.parse(OSCMessage("/haty/list/go")), .listGo(nil))
+        XCTAssertEqual(ShowCommand.parse(OSCMessage("/haty/list/go", [.string("Intro")])), .listGo("Intro"))
+        XCTAssertEqual(ShowCommand.parse(OSCMessage("/haty/list/go/Intro")), .listGo("Intro"))
+        XCTAssertEqual(ShowCommand.parse(OSCMessage("/haty/list/cue", [.string("Intro"), .int(3)])), .listJump("Intro", 3))
+        XCTAssertEqual(ShowCommand.parse(OSCMessage("/haty/list/cue", [.float(2.5)])), .listJump(nil, 2.5))
+        XCTAssertEqual(ShowCommand.parse(OSCMessage("/haty/list/releaseall")), .releaseAll)
+    }
+
+    func testGDTFImport() throws {
+        let p = try GDTFImporter.importFile(data: try resource("test_spot.gdtf"))
+        XCTAssertEqual(p.manufacturer, "Haty Lab")
+        XCTAssertEqual(p.model, "Test Spot 300")
+        XCTAssertEqual(p.category, .spot)
+        XCTAssertEqual(p.panRange, 540)
+        XCTAssertEqual(p.tiltRange, 240)
+        let std = try XCTUnwrap(p.mode(named: "Standard 10ch"))
+        XCTAssertEqual(std.channels.map(\.kind), [.pan, .panFine, .tilt, .tiltFine, .colorWheel, .shutter, .intensity, .intensityFine, .gobo, .zoom])
+        XCTAssertEqual(std.channels[0].defaultValue, 128)
+        XCTAssertEqual(std.channels[9].defaultValue, 128)
+        XCTAssertEqual(std.channels[5].strobeOpen, 8)
+        XCTAssertEqual(std.channels[5].strobeMin, 16)
+        XCTAssertEqual(std.channels[5].strobeMax, 199)
+        let wheel = try XCTUnwrap(std.channels[4].slots)
+        XCTAssertEqual(wheel.map(\.dmxValue), [0, 20, 40])
+        let redSlot = try XCTUnwrap(wheel[1].color)
+        XCTAssertGreaterThan(redSlot.r, 0.9); XCTAssertLessThan(redSlot.b, 0.3)
+        let px = try XCTUnwrap(p.mode(named: "Pixel 13ch"))
+        XCTAssertEqual(px.footprint, 13)
+        XCTAssertEqual(px.cellCount, 4)
+        XCTAssertEqual(px.channels[0].kind, .intensity)
+        XCTAssertEqual(px.channels[4].kind, .red)
+        XCTAssertEqual(px.channels[4].cell, 1)
+        // un rosso sul faro con ruota colori sceglie il vetrino rosso
+        let v = DMXRenderer().channelValues(mode: std, state: FixtureState(intensity: 1, color: .red), time: 0)
+        XCTAssertEqual(v[4], 20)
+        XCTAssertEqual(v[5], 8)
+    }
+
+    func testMVRImport() throws {
+        let scene = try MVRImporter.importFile(data: try resource("test_rig.mvr"))
+        XCTAssertEqual(scene.fixtures.count, 2)
+        XCTAssertEqual(scene.profiles["test_spot.gdtf"]?.model, "Test Spot 300")
+        let dx = try XCTUnwrap(scene.fixtures.first { $0.name == "Spot DX" })
+        XCTAssertEqual(dx.universe, 3)
+        XCTAssertEqual(dx.address, 11)
+        XCTAssertEqual(dx.x, 2, accuracy: 0.001)
+        XCTAssertEqual(dx.z, 6, accuracy: 0.001)
+        XCTAssertEqual(MVRImporter.parseAddress("2.17").0, 2)
+    }
+
+    func testInflateStoredAndFixed() throws {
+        // blocco "stored" e blocco a codici fissi (generati da zlib)
+        let stored: [UInt8] = [0x01, 0x05, 0x00, 0xfa, 0xff, 0x63, 0x69, 0x61, 0x6f, 0x21]
+        XCTAssertEqual(String(decoding: try Inflate.inflate(stored), as: UTF8.self), "ciao!")
+        let fixed: [UInt8] = [0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x57, 0xc8, 0x40, 0x90, 0x00]
+        XCTAssertEqual(String(decoding: try Inflate.inflate(fixed), as: UTF8.self), "hello hello hello")
+    }
+}

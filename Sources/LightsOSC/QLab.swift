@@ -18,12 +18,20 @@ public enum ShowCommand: Equatable, Sendable {
     /// Avvia da un istante preciso (es. QLab invia il tempo trascorso).
     case sync(Double)
     case masterIntensity(Double)
+    /// Cue list: GO / BACK / rilascio / salto a una cue (nome lista facoltativo: senza nome = la prima).
+    case listGo(String?)
+    case listBack(String?)
+    case listRelease(String?)
+    case listJump(String?, Double)
+    case releaseAll
 
     /// Interpreta un messaggio OSC. Indirizzi supportati (prefisso predefinito "haty"):
     ///
     ///     /haty/play [nome]      /haty/resume     /haty/pause     /haty/stop
     ///     /haty/go               /haty/seek <s>   /haty/cue <nome|n>
     ///     /haty/blackout [0|1]   /haty/sync <s>   /haty/master <0..1>
+    ///     /haty/list/go [lista]  /haty/list/back [lista]  /haty/list/release [lista]
+    ///     /haty/list/cue [lista] <numero>   /haty/list/releaseall
     public static func parse(_ m: OSCMessage, prefix: String = "haty") -> ShowCommand? {
         let c = m.components
         guard c.count >= 2, c[0].lowercased() == prefix.lowercased() else { return nil }
@@ -39,6 +47,30 @@ public enum ShowCommand: Equatable, Sendable {
         case "blackout": return .blackout((a?.doubleValue ?? 1) != 0)
         case "sync", "time": return a?.doubleValue.map { .sync($0) }
         case "master", "intensity": return a?.doubleValue.map { .masterIntensity($0) }
+        case "list", "cuelist", "lista":
+            guard c.count >= 3 else { return nil }
+            // nome della lista: come componente dell'indirizzo (/haty/list/go/Intro) o come argomento stringa
+            let pathName = c.count > 3 ? c[3...].joined(separator: "/") : nil
+            let strArg = m.arguments.first(where: { if case .string = $0 { return true } else { return false } })?.stringValue
+            let name = pathName ?? strArg
+            switch c[2].lowercased() {
+            case "go": return .listGo(name)
+            case "back": return .listBack(name)
+            case "release", "off": return .listRelease(name)
+            case "releaseall": return .releaseAll
+            case "cue", "jump":
+                var listName = pathName
+                var number: Double?
+                for arg in m.arguments {
+                    if case .string(let text) = arg {
+                        if number == nil, let d = Double(text) { number = d } else if listName == nil { listName = text }
+                    } else if number == nil {
+                        number = arg.doubleValue
+                    }
+                }
+                return number.map { .listJump(listName, $0) }
+            default: return nil
+            }
         default: return nil
         }
     }

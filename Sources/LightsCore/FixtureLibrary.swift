@@ -188,6 +188,22 @@ public enum BuiltinFixtures {
         modes: [FixtureMode(name: "5ch", channels: [C("Dimmer", .intensity), C("Rosso", .red), C("Verde", .green),
                                                      C("Blu", .blue), C("Strobo", .strobe)])])
 
+    /// Barra/tubo a pixel: `cells` celle RGB indipendenti (+ dimmer generale opzionale).
+    public static func pixelBar(id: String, model: String, cells: Int, category: FixtureCategory = .pixel,
+                                withDimmer: Bool = true) -> FixtureProfile {
+        var ch: [ChannelDefinition] = withDimmer ? [C("Dimmer", .intensity)] : []
+        for i in 0..<cells {
+            ch.append(ChannelDefinition("Rosso \(i + 1)", .red, cell: i))
+            ch.append(ChannelDefinition("Verde \(i + 1)", .green, cell: i))
+            ch.append(ChannelDefinition("Blu \(i + 1)", .blue, cell: i))
+        }
+        return FixtureProfile(id: id, manufacturer: "Generico", model: model, category: category,
+                              modes: [FixtureMode(name: "\(ch.count)ch", channels: ch)])
+    }
+
+    public static let pixelBar8 = pixelBar(id: "generic/pixel-bar-8", model: "Barra LED pixel (8 celle RGB)", cells: 8, category: .ledBar)
+    public static let pixelTube16 = pixelBar(id: "generic/pixel-tube-16", model: "Tubo LED pixel (16 celle RGB)", cells: 16)
+
     public static let smartBulb = FixtureProfile(
         id: "generic/smart-bulb", manufacturer: "Generico", model: "Lampadina RGB (DMX / smart)", category: .smartBulb,
         modes: [FixtureMode(name: "4ch", channels: [C("Dimmer", .intensity), C("Rosso", .red), C("Verde", .green), C("Blu", .blue)])])
@@ -199,7 +215,7 @@ public enum BuiltinFixtures {
 
     public static let all: [FixtureProfile] = [
         dimmer, par64, fresnel, blinder, rgbPar, rgbwPar, rgbwauvPar, ledBar, pixelTube, strobe, tunableWhite,
-        profileSpot, smartBulb, laser, movingHeadSpot, movingHeadWash, beam, cmySpot,
+        profileSpot, smartBulb, laser, movingHeadSpot, movingHeadWash, beam, cmySpot, pixelBar8, pixelTube16,
     ]
 }
 
@@ -226,6 +242,8 @@ public struct LightPreset: Hashable, Sendable, Identifiable {
         LightPreset(name: "Blinder", profileID: BuiltinFixtures.blinder.id, modeName: "2ch", shape: .blinder, mount: .floor, aim: .audience, suggestedDepth: 0.95),
         LightPreset(name: "Barra LED", profileID: BuiltinFixtures.ledBar.id, modeName: "4ch", shape: .bar, mount: .floor, aim: .backdrop, suggestedDepth: 0.05),
         LightPreset(name: "Tubo LED", profileID: BuiltinFixtures.pixelTube.id, modeName: "5ch", shape: .tube, mount: .stand, aim: nil, suggestedDepth: 0.1),
+        LightPreset(name: "Barra LED pixel (8 celle)", profileID: BuiltinFixtures.pixelBar8.id, modeName: "25ch", shape: .bar, mount: .floor, aim: .audience, suggestedDepth: 0.95),
+        LightPreset(name: "Tubo LED pixel (16 celle)", profileID: BuiltinFixtures.pixelTube16.id, modeName: "49ch", shape: .tube, mount: .stand, aim: nil, suggestedDepth: 0.1),
         LightPreset(name: "Lampadina (festone)", profileID: BuiltinFixtures.smartBulb.id, modeName: "4ch", shape: .bulb, mount: .truss, aim: .down, suggestedDepth: 1.2),
         LightPreset(name: "Testa mobile Spot", profileID: BuiltinFixtures.movingHeadSpot.id, modeName: "16ch", shape: .movingHead, mount: .truss, aim: nil, suggestedDepth: 0.35),
         LightPreset(name: "Testa mobile Wash", profileID: BuiltinFixtures.movingHeadWash.id, modeName: "14ch", shape: .movingHead, mount: .truss, aim: nil, suggestedDepth: 0.55),

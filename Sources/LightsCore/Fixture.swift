@@ -77,10 +77,13 @@ public struct ChannelDefinition: Codable, Hashable, Sendable {
     public var strobeOpen: UInt8?
     public var strobeMin: UInt8?
     public var strobeMax: UInt8?
+    /// Per i fari a pixel (barre, tubi, matrici): indice della cella a cui appartiene il canale (da 0).
+    /// nil = canale dell'intero faro.
+    public var cell: Int?
 
     public init(_ name: String, _ kind: ChannelKind, default defaultValue: UInt8 = 0,
                 slots: [WheelSlot]? = nil,
-                strobeOpen: UInt8? = nil, strobeMin: UInt8? = nil, strobeMax: UInt8? = nil) {
+                strobeOpen: UInt8? = nil, strobeMin: UInt8? = nil, strobeMax: UInt8? = nil, cell: Int? = nil) {
         self.name = name
         self.kind = kind
         self.defaultValue = defaultValue
@@ -88,6 +91,7 @@ public struct ChannelDefinition: Codable, Hashable, Sendable {
         self.strobeOpen = strobeOpen
         self.strobeMin = strobeMin
         self.strobeMax = strobeMax
+        self.cell = cell
     }
 }
 
@@ -104,6 +108,12 @@ public struct FixtureMode: Codable, Hashable, Sendable, Identifiable {
     }
 
     public func has(_ kind: ChannelKind) -> Bool { channels.contains { $0.kind == kind } }
+
+    /// Numero di celle pixel controllabili separatamente (0 = faro a cella unica).
+    public var cellCount: Int {
+        let cells = channels.compactMap(\.cell)
+        return cells.isEmpty ? 0 : (cells.max() ?? 0) + 1
+    }
 
     public var capabilities: FixtureCapabilities { FixtureCapabilities(mode: self) }
 }

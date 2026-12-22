@@ -198,6 +198,11 @@ public struct Show: Codable, Hashable, Sendable {
     public var embeddedProfiles: [FixtureProfile]
     /// Location e composizione del palco (facoltativo nei file delle versioni precedenti).
     public var stage: StageLayout?
+    /// Palette (look con nome riutilizzabili) e cue list (facoltative nei file precedenti).
+    public var palettes: [LookPalette]?
+    public var cueLists: [CueList]?
+    /// Timecode (in secondi) che corrisponde all'inizio del brano, es. 3600 = 01:00:00:00.
+    public var timecodeOffset: Double?
 
     /// Layout del palco, con un valore predefinito se il file non lo contiene.
     public var layout: StageLayout {

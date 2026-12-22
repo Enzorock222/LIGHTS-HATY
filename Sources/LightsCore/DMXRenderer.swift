@@ -42,6 +42,16 @@ public struct DMXRenderer: Sendable {
         // Se non c'è un canale dimmer, il colore porta anche l'intensità.
         let colorScale = caps.hasIntensity ? 1.0 : intensity
         let mix = ColorMixer.mix(state.color.scaled(colorScale), for: mode)
+        // Fari a pixel: ogni cella riceve il proprio colore, miscelato sui canali di quella cella.
+        var cellMixes: [Int: [ChannelKind: Double]] = [:]
+        let cellCount = mode.cellCount
+        if cellCount > 0 {
+            for c in 0..<cellCount {
+                let cellChannels = mode.channels.filter { $0.cell == c }
+                let cellMode = FixtureMode(name: "cella", channels: cellChannels)
+                cellMixes[c] = ColorMixer.mix(state.cellColor(c).scaled(colorScale), for: cellMode)
+            }
+        }
 
         let pan16 = UInt16((state.pan.clamped01 * 65535).rounded())
         let tilt16 = UInt16((state.tilt.clamped01 * 65535).rounded())
@@ -52,6 +62,7 @@ public struct DMXRenderer: Sendable {
             case .intensity: return UInt8(dim16 >> 8)
             case .intensityFine: return UInt8(dim16 & 0xFF)
             case .red, .green, .blue, .white, .warmWhite, .coldWhite, .amber, .uv, .lime, .indigo, .cyan, .magenta, .yellow, .colorTemperature:
+                if let c = ch.cell, let m = cellMixes[c] { return byte(m[ch.kind] ?? 0) }
                 return byte(mix[ch.kind] ?? 0)
             case .colorWheel:
                 guard let slots = ch.slots, !slots.isEmpty else { return ch.defaultValue }
