@@ -49,7 +49,7 @@ struct OutputsView: View {
                 GroupBox("Monitor DMX") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Stepper("Universo \(monitorUniverse)", value: $monitorUniverse, in: 1...64)
+                            Stepper("Universo \(monitorUniverse)", value: $monitorUniverse, in: 1...256)
                             Spacer()
                             Text("Universi usati: \(model.lastUniverses.keys.sorted().map { "\($0)" }.joined(separator: ", "))")
                                 .foregroundStyle(.secondary)
@@ -79,6 +79,13 @@ struct OutputRow: View {
                     .frame(width: 180)
                 Stepper("Offset universo: \(config.universeOffset)", value: $config.universeOffset, in: -1...100)
                     .help(config.kind == .artNet ? "Art-Net numera gli universi da 0: con offset -1 l'universo 1 dello show diventa l'universo 0 Art-Net." : "Spostamento tra universo dello show e universo sACN.")
+                Toggle("Solo universi", isOn: Binding(get: { config.universeFrom != nil },
+                                                      set: { on in config.universeFrom = on ? 1 : nil; config.universeTo = on ? 1 : nil }))
+                    .help("Per mandare universi diversi a nodi diversi: questa uscita invia solo l'intervallo scelto")
+                if config.universeFrom != nil {
+                    Stepper("da \(config.universeFrom ?? 1)", value: Binding(get: { config.universeFrom ?? 1 }, set: { config.universeFrom = $0 }), in: 1...256)
+                    Stepper("a \(config.universeTo ?? 1)", value: Binding(get: { config.universeTo ?? 1 }, set: { config.universeTo = $0 }), in: 1...256)
+                }
             case .enttecPro, .openDMX:
                 Picker("", selection: $config.serialPath) {
                     if serialPorts.isEmpty { Text("Nessuna porta USB trovata").tag(config.serialPath) }

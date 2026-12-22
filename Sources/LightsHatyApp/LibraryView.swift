@@ -2,6 +2,7 @@
 import SwiftUI
 import AppKit
 import LightsCore
+import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @EnvironmentObject var model: AppModel
@@ -17,7 +18,8 @@ struct LibraryView: View {
                 HStack {
                     TextField("Cerca…", text: $search)
                     Button { showOFL = true } label: { Label("Open Fixture Library", systemImage: "icloud.and.arrow.down") }
-                    Button { importFile() } label: { Label("Importa file", systemImage: "doc.badge.plus") }
+                    Button { importFile() } label: { Label("Importa GDTF / file", systemImage: "doc.badge.plus") }
+                        .help("Importa profili GDTF (.gdtf, da gdtf-share.com o dal sito del produttore), Open Fixture Library (.json) o Lights Haty")
                 }
                 .padding(8)
                 List(profiles, selection: $selectedID) { p in
@@ -33,7 +35,7 @@ struct LibraryView: View {
                     }
                     .tag(p.id)
                 }
-                Text("\(profiles.count) profili · i profili generici coprono le tipologie comuni; per i modelli specifici importa dalla Open Fixture Library (migliaia di fari, gratis).")
+                Text("\(profiles.count) profili · i profili generici coprono le tipologie comuni; per i modelli specifici importa dalla Open Fixture Library (migliaia di fari, gratis) o i file GDTF ufficiali dei produttori (gdtf-share.com).")
                     .font(.caption).foregroundStyle(.secondary).padding(8)
             }
             .frame(minWidth: 360)
@@ -52,11 +54,21 @@ struct LibraryView: View {
 
     private func importFile() {
         let p = NSOpenPanel()
-        p.allowedContentTypes = [.json]
+        p.allowedContentTypes = [.json, UTType(filenameExtension: "gdtf") ?? .zip]
         p.allowsMultipleSelection = true
         guard p.runModal() == .OK else { return }
         var errors: [String] = []
         for url in p.urls {
+            if url.pathExtension.lowercased() == "gdtf" {
+                do {
+                    let prof = try GDTFImporter.importFile(data: Data(contentsOf: url))
+                    model.library.add(prof)
+                    selectedID = prof.id
+                } catch {
+                    errors.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                }
+                continue
+            }
             // Nel repository OFL i file stanno in fixtures/<produttore>/<modello>.json
             let manKey = url.deletingLastPathComponent().lastPathComponent
             do {

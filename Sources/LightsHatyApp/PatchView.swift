@@ -14,6 +14,8 @@ struct PatchView: View {
                 HStack {
                     Button { showAdd = true } label: { Label("Aggiungi fari", systemImage: "plus") }
                     Button { model.autoPatchAll() } label: { Label("Indirizza automaticamente", systemImage: "number") }
+                    Button { model.importMVRPanel() } label: { Label("Importa MVR", systemImage: "square.and.arrow.down.on.square") }
+                        .help("Importa una scena MVR (Vectorworks, grandMA3, Capture…): fari, profili GDTF, indirizzi e posizioni")
                     Button { createGroup() } label: { Label("Crea gruppo dalla selezione", systemImage: "rectangle.3.group") }
                         .disabled(selection.isEmpty)
                     Spacer()

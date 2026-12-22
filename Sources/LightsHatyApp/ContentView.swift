@@ -28,6 +28,7 @@ struct ContentView: View {
     @ViewBuilder private var detail: some View {
         switch model.sidebar ?? .show {
         case .show: ShowEditorView()
+        case .cues: CuesView()
         case .stage: StageEditorView()
         case .patch: PatchView()
         case .library: LibraryView()

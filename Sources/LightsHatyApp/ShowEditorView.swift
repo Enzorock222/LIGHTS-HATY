@@ -204,7 +204,7 @@ struct ShowTimelineView: View {
                 ctx.fill(Path(row), with: .color(track.id == selectedTrack ? Color.accentColor.opacity(0.08) : (ti % 2 == 0 ? Color.white.opacity(0.03) : Color.clear)))
                 for clip in track.clips {
                     let r = CGRect(x: clip.start * pps, y: y + 4, width: max(3, clip.duration * pps), height: th - 8)
-                    let base = clip.effect.kind.isMovement ? Color(white: 0.45) : clip.effect.color.color
+                    let base = clip.effect.affectsMovement ? Color(white: 0.45) : clip.effect.color.color
                     let rr = Path(roundedRect: r, cornerRadius: 4)
                     ctx.fill(rr, with: .color(base.opacity(track.muted ? 0.15 : 0.45)))
                     if clip.fadeIn > 0 {
@@ -355,40 +355,10 @@ struct ClipInspector: View {
     @EnvironmentObject var model: AppModel
     @Binding var clip: Clip
 
-    private let periods: [(Double, String)] = [(0.25, "1/4 di battito"), (0.5, "1/2 battito"), (1, "1 battito"), (2, "2 battiti"),
-                                               (4, "1 battuta"), (8, "2 battute"), (16, "4 battute"), (32, "8 battute")]
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Clip").font(.headline)
-            Picker("Effetto", selection: $clip.effect.kind) {
-                ForEach(EffectKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
-            }
-            let kind = clip.effect.kind
-            if !kind.isMovement {
-                if kind != .rainbow {
-                    ColorPicker("Colore", selection: colorBinding(\.color), supportsOpacity: false)
-                }
-                if kind == .fade || kind == .alternate {
-                    ColorPicker("Colore 2", selection: colorBinding(\.color2), supportsOpacity: false)
-                }
-                paletteRow
-                slider("Intensità", $clip.effect.intensity, 0...1)
-            }
-            if kind != .staticLook && kind != .fade && kind != .position && kind != .strobe && kind != .flicker {
-                Picker("Periodo", selection: $clip.effect.periodBeats) {
-                    ForEach(periods.indices, id: \.self) { i in Text(periods[i].1).tag(periods[i].0) }
-                }
-                slider("Sfasamento tra fari", $clip.effect.spread, 0...1)
-            }
-            if kind.isMovement || kind == .breathe {
-                if kind != .position { slider(kind == .breathe ? "Profondità" : "Ampiezza", $clip.effect.amplitude, 0...0.5) }
-            }
-            if kind.isMovement {
-                slider("Pan (centro)", $clip.effect.pan, 0...1)
-                slider("Tilt (centro)", $clip.effect.tilt, 0...1)
-            }
-            if kind == .strobe { slider("Velocità strobo", $clip.effect.rate, 0...1) }
+            EffectParamsEditor(effect: $clip.effect)
 
             Divider()
             Text("Tempi").font(.subheadline.weight(.semibold))
@@ -407,22 +377,6 @@ struct ClipInspector: View {
                 Button(role: .destructive) { model.deleteSelectedClip() } label: { Label("Elimina", systemImage: "trash") }
             }
         }
-    }
-
-    private var paletteRow: some View {
-        HStack(spacing: 4) {
-            ForEach([RGB.red, .orange, .amber, .yellow, .green, .cyan, .blue, .purple, .magenta, .pink, .white, .warmWhite], id: \.self) { c in
-                Button { clip.effect.color = c } label: {
-                    RoundedRectangle(cornerRadius: 3).fill(c.color).frame(width: 18, height: 18)
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.white.opacity(0.3)))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func colorBinding(_ kp: WritableKeyPath<Effect, RGB>) -> Binding<Color> {
-        Binding(get: { clip.effect[keyPath: kp].color }, set: { clip.effect[keyPath: kp] = RGB(color: $0) })
     }
 
     private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {

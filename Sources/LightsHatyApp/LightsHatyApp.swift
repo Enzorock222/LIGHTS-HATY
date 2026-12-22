@@ -21,10 +21,13 @@ struct LightsHatyApp: App {
                 Button("Apri show…") { model.openShowPanel() }.keyboardShortcut("o")
                 Divider()
                 Button("Importa audio…") { model.importAudioPanel() }.keyboardShortcut("i")
+                Button("Importa scena MVR (fari e posizioni)…") { model.importMVRPanel() }
             }
             CommandGroup(replacing: .saveItem) {
                 Button("Salva") { model.save() }.keyboardShortcut("s")
                 Button("Salva con nome…") { model.saveAs() }.keyboardShortcut("s", modifiers: [.command, .shift])
+                Divider()
+                Button("Apri cartella dei backup") { model.openBackupFolder() }
             }
             CommandMenu("Riproduzione") {
                 Button("Play / Pausa (barra spaziatrice)") { model.togglePlay() }
@@ -32,6 +35,10 @@ struct LightsHatyApp: App {
                 Button("Prossimo marcatore (GO)") { model.goNextCue() }.keyboardShortcut(.return, modifiers: .command)
                 Divider()
                 Button("Blackout") { model.blackout.toggle() }.keyboardShortcut("b", modifiers: [.command, .shift])
+                Divider()
+                Button("Cue list: GO") { if let l = model.selectedCueList { model.cueGo(l) } }
+                Button("Cue list: Back") { if let l = model.selectedCueList { model.cueBack(l) } }
+                Button("Rilascia tutte le cue list") { model.releaseAllCues() }
             }
         }
     }

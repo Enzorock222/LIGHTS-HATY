@@ -15,6 +15,15 @@ final class PlaybackState: ObservableObject {
     @Published var time: TimeInterval = 0
     @Published var isPlaying = false
     @Published var states: [UUID: FixtureState] = [:]
+    /// Stato delle cue list (cue attiva e avanzamento della dissolvenza), per lista.
+    @Published var cueStatus: [UUID: CueRuntimeStatus] = [:]
+    /// Ultimo timecode MTC ricevuto.
+    @Published var timecodeText = ""
+}
+
+struct CueRuntimeStatus: Equatable {
+    var currentCueID: UUID?
+    var progress: Double
 }
 
 enum StageSelection: Equatable {
@@ -46,11 +55,12 @@ struct SetlistEntry: Codable, Identifiable, Hashable {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case show, stage, patch, library, audio, remap, outputs, qlab
+    case show, cues, stage, patch, library, audio, remap, outputs, qlab
     var id: String { rawValue }
     var title: String {
         switch self {
         case .show: return "Timeline e palco"
+        case .cues: return "Palette e cue list"
         case .stage: return "Stage e location"
         case .patch: return "Patch e gruppi"
         case .library: return "Libreria fari"
@@ -63,6 +73,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .show: return "timeline.selection"
+        case .cues: return "list.number"
         case .stage: return "theatermasks"
         case .patch: return "square.grid.3x2"
         case .library: return "books.vertical"
@@ -123,6 +134,26 @@ final class AppModel: ObservableObject {
 
     @Published var statusMessage = "Pronto"
 
+    // MARK: Palette e cue list
+    var cueEngine = CueEngine()
+    let appClock = Date()
+    @Published var selectedCueListID: UUID?
+    @Published var selectedCueID: UUID?
+    @Published var selectedPaletteID: UUID?
+    @Published var selectedEntryID: UUID?
+
+    // MARK: Timecode MTC
+    @Published var mtcEnabled = false
+    @Published var mtcSourceName = "" { didSet { saveSettings() } }
+    @Published var mtcStatus = "Spento"
+    @Published var mtcSources: [String] = []
+    var mtcInput: MIDITimecodeInput?
+    var lastMTC: Date?
+    var mtcDriving = false
+
+    // MARK: Backup
+    var autosaveTimer: Timer?
+
     let playback = PlaybackState()
     private var timer: Timer?
     private var clockStart: Date?
@@ -149,6 +180,8 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.handleOSC(msg, from: from) }
         }
         if oscEnabled { startOSC() }
+        if mtcEnabled { startMTC() }
+        startAutosave()
         // Barra spaziatrice = play/pausa, tranne quando si sta scrivendo in un campo di testo.
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard e.keyCode == 49, e.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty else { return e }
@@ -173,12 +206,14 @@ final class AppModel: ObservableObject {
         var qlabHost: String
         var qlabPasscode: String
         var setlist: [SetlistEntry]
+        var mtcEnabled: Bool?
+        var mtcSourceName: String?
     }
 
-    private func saveSettings() {
+    func saveSettings() {
         guard !loadingSettings else { return }
         let s = Settings(outputs: outputConfigs, oscEnabled: oscEnabled, oscPort: oscPort, qlabHost: qlabHost,
-                         qlabPasscode: qlabPasscode, setlist: setlist)
+                         qlabPasscode: qlabPasscode, setlist: setlist, mtcEnabled: mtcEnabled, mtcSourceName: mtcSourceName)
         if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: "settings.v1") }
     }
 
@@ -192,6 +227,8 @@ final class AppModel: ObservableObject {
         qlabHost = s.qlabHost
         qlabPasscode = s.qlabPasscode
         setlist = s.setlist
+        mtcEnabled = s.mtcEnabled ?? false
+        mtcSourceName = s.mtcSourceName ?? ""
         loadingSettings = false
     }
 
@@ -218,9 +255,19 @@ final class AppModel: ObservableObject {
             }
             playback.time = t
         }
-        var states = ShowEvaluator.evaluate(show, at: playback.time, blackout: blackout)
+        var states = ShowEvaluator.evaluate(show, at: playback.time, blackout: false, library: library)
+        if !show.cueListList.isEmpty {
+            let now = engineNow
+            cueEngine.tick(show: show, now: now)
+            let needsContext = show.cueListList.contains { l in l.cues.contains { c in c.entries.contains { $0.effect?.kind == .pixel } } }
+            states = cueEngine.apply(to: states, show: show, now: now,
+                                     contexts: needsContext ? ShowEvaluator.effectContexts(show, library: library) : [:])
+            if uiTick % 4 == 0 { publishCueStatus(now: now) }
+        }
+        if blackout { for k in states.keys { states[k] = .off } }
         if master < 1 { for k in states.keys { states[k]?.intensity *= master } }
         playback.states = states
+        checkTimecodeTimeout()
         let universes = renderer.render(show: show, states: states, library: library, time: playback.time)
         engine.update(universes)
         uiTick += 1
@@ -283,6 +330,7 @@ final class AppModel: ObservableObject {
     func newShow() {
         stop()
         show = Show()
+        cueEngine.reset()
         documentURL = nil
         analysis = nil
         player = nil
@@ -308,6 +356,7 @@ final class AppModel: ObservableObject {
             for p in s.embeddedProfiles where library.profile(id: p.id) == nil { library.add(p) }
             libraryVersion += 1
             show = s
+            cueEngine.reset()
             documentURL = url
             analysis = nil
             player = nil
@@ -333,8 +382,9 @@ final class AppModel: ObservableObject {
 
     private func write(to url: URL) {
         show.embedProfiles(from: library)
+        backupBeforeSave(url)
         do {
-            try show.encoded().write(to: url)
+            try show.encoded().write(to: url, options: .atomic)
             documentURL = url
             isDirty = false
             statusMessage = "Salvato \(url.lastPathComponent)"
@@ -670,7 +720,7 @@ final class AppModel: ObservableObject {
         log("OSC fermato")
     }
 
-    private func log(_ s: String) {
+    func log(_ s: String) {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
         oscLog.insert("\(f.string(from: Date()))  \(s)", at: 0)
@@ -710,6 +760,11 @@ final class AppModel: ObservableObject {
             if !playback.isPlaying { play(from: t) }
             else if abs(playback.time - t) > 0.04 { seek(t) }
         case .masterIntensity(let v): master = min(1, max(0, v))
+        case .listGo(let name): withList(name) { cueGo($0) }
+        case .listBack(let name): withList(name) { cueBack($0) }
+        case .listRelease(let name): withList(name) { cueRelease($0) }
+        case .listJump(let name, let n): withList(name) { cueJump($0, number: n) }
+        case .releaseAll: releaseAllCues()
         }
     }
 

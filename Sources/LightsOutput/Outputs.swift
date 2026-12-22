@@ -38,6 +38,21 @@ public struct OutputConfig: Codable, Hashable, Sendable, Identifiable {
     public var universe: Int
     /// Spostamento tra universo dello show e universo sul protocollo (Art-Net parte da 0).
     public var universeOffset: Int
+    /// Solo per Art-Net/sACN: intervallo di universi dello show inviati da questa uscita
+    /// (nil = tutti). Serve per mandare universi diversi a nodi diversi.
+    public var universeFrom: Int?
+    public var universeTo: Int?
+
+    /// Universi dello show che questa uscita deve inviare.
+    public func accepts(universe u: Int) -> Bool {
+        switch kind {
+        case .enttecPro, .openDMX: return u == universe
+        case .artNet, .sACN:
+            if let a = universeFrom, u < a { return false }
+            if let b = universeTo, u > b { return false }
+            return true
+        }
+    }
 
     public init(id: UUID = UUID(), kind: Kind, enabled: Bool = true, host: String = "", serialPath: String = "",
                 universe: Int = 1, universeOffset: Int? = nil) {
@@ -210,6 +225,7 @@ public final class OpenDMXOutput: DMXOutput {
 public final class DMXOutputEngine: @unchecked Sendable {
     private let lock = NSLock()
     private var outputs: [DMXOutput] = []
+    private var filters: [OutputConfig] = []
     private var latest: [Int: DMXUniverse] = [:]
     private var timer: DispatchSourceTimer?
     private let queue = DispatchQueue(label: "lightshaty.dmx-output", qos: .userInteractive)
@@ -221,13 +237,15 @@ public final class DMXOutputEngine: @unchecked Sendable {
     public func configure(_ configs: [OutputConfig]) -> [String] {
         var errors: [String] = []
         var outs: [DMXOutput] = []
+        var used: [OutputConfig] = []
         for c in configs where c.enabled {
-            do { outs.append(try c.makeOutput()) }
+            do { outs.append(try c.makeOutput()); used.append(c) }
             catch { errors.append("\(c.kind.displayName): \(error.localizedDescription)") }
         }
         lock.lock()
         outputs.forEach { $0.close() }
         outputs = outs
+        filters = used
         lock.unlock()
         return errors
     }
@@ -260,10 +278,16 @@ public final class DMXOutputEngine: @unchecked Sendable {
         lock.lock()
         let frame = latest
         let outs = outputs
+        let cfgs = filters
         lock.unlock()
         guard !frame.isEmpty else { return }
-        for o in outs {
-            do { try o.send(frame) } catch { lastError = "\(o.displayName): \(error.localizedDescription)" }
+        for (i, o) in outs.enumerated() {
+            var part = frame
+            if i < cfgs.count, cfgs[i].universeFrom != nil || cfgs[i].universeTo != nil {
+                part = frame.filter { cfgs[i].accepts(universe: $0.key) }
+                if part.isEmpty { continue }
+            }
+            do { try o.send(part) } catch { lastError = "\(o.displayName): \(error.localizedDescription)" }
         }
     }
 

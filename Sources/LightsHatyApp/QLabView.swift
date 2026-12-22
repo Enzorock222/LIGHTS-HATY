@@ -34,6 +34,8 @@ struct QLabView: View {
                     .padding(6)
                 }
 
+                TimecodeBox()
+
                 GroupBox("Invio comandi (Lights Haty → QLab)") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -104,6 +106,11 @@ struct QLabView: View {
             ("/haty/sync <secondi>", "Allinea il tempo (corregge se lo scarto supera 40 ms)"),
             ("/haty/blackout 1|0", "Blackout on/off"),
             ("/haty/master <0..1>", "Master generale"),
+            ("/haty/list/go [\"lista\"]", "Cue list: GO (prossima cue). Senza nome = la prima lista"),
+            ("/haty/list/back [\"lista\"]", "Cue list: torna alla cue precedente"),
+            ("/haty/list/cue [\"lista\"] <n>", "Cue list: salta alla cue numero n"),
+            ("/haty/list/release [\"lista\"]", "Cue list: rilascia (torna la timeline)"),
+            ("/haty/list/releaseall", "Rilascia tutte le cue list"),
         ]
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(rows.indices, id: \.self) { i in
@@ -144,5 +151,59 @@ struct QLabView: View {
         }
         return out.isEmpty ? ["127.0.0.1"] : out
     }
+}
+
+/// Ricezione del MIDI Timecode (MTC) da QLab.
+struct TimecodeBox: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var playback: PlaybackState
+    @State private var offsetText = ""
+
+    var body: some View {
+        GroupBox("Timecode MTC (QLab → Lights Haty)") {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Picker("Sorgente MIDI", selection: $model.mtcSourceName) {
+                        Text("Tutte le sorgenti").tag("")
+                        ForEach(model.mtcSources, id: \.self) { Text($0).tag($0) }
+                    }
+                    .frame(width: 320)
+                    Button { model.refreshMIDISources() } label: { Image(systemName: "arrow.clockwise") }
+                        .help("Aggiorna l'elenco delle sorgenti MIDI")
+                    if model.mtcEnabled {
+                        Button("Ferma") { model.stopMTC() }
+                    } else {
+                        Button("Avvia") { model.startMTC() }
+                    }
+                    Spacer()
+                    Text(playback.timecodeText.isEmpty ? "--:--:--:--" : playback.timecodeText)
+                        .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(model.mtcDriving ? Color.green : Color.secondary)
+                }
+                Text(model.mtcStatus).font(.caption).foregroundStyle(model.mtcEnabled ? Color.green : Color.secondary)
+                HStack {
+                    Text("Inizio del brano al timecode")
+                    TextField("00:00:00:00", text: $offsetText)
+                        .onSubmit { model.timecodeOffsetText = offsetText; offsetText = model.timecodeOffsetText }
+                        .font(.system(.body, design: .monospaced))
+                        .frame(width: 120)
+                    Text("(es. 01:00:00:00 se la Timecode Cue di QLab parte da un'ora)").font(.caption).foregroundStyle(.secondary)
+                }
+                Text(Self.guideText).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            .padding(6)
+        }
+        .onAppear {
+            model.refreshMIDISources()
+            offsetText = model.timecodeOffsetText
+        }
+    }
+
+    static let guideText = """
+    Come collegarlo (stesso Mac): apri "Configurazione MIDI Audio" → Finestra → Mostra Studio MIDI → doppio clic su "Driver IAC" → \
+    spunta "Il dispositivo è online". In QLab: Workspace Settings → MIDI → assegna "IAC Driver Bus 1" a una MIDI Patch; poi metti \
+    nel Group Cue del brano una Timecode Cue (tipo MTC, stessa frequenza fotogrammi) che parte insieme all'audio. \
+    Qui scegli "Driver IAC Bus 1" e premi Avvia: lo show segue il timecode, si ferma quando QLab si ferma e si riposiziona quando QLab salta.
+    """
 }
 #endif
