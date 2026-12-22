@@ -49,6 +49,36 @@ Nella sezione **Stage e location** componi il palco e vedi come rende la program
 - **Pianta**: trascina oggetti e fari per posizionarli; la griglia è di 1 metro. Nell'inspector imposti nome, rotazione, colore, forma del faro, montaggio (americana, a terra, su stativo) e puntamento (centro palco, giù, pubblico, fondale, su).
 - **3D**: le inquadrature *Pubblico, Regia, Dall'alto, Laterale, Dal palco* mostrano i fasci animati in tempo reale durante la riproduzione. La stessa vista c'è anche sotto la timeline (3D / Pianta / 2D).
 
+## 4c. Palette e cue list (funzioni da console)
+
+Nella sezione **Palette e cue list** lavori come su una console professionale, accanto alla timeline.
+
+- **Palette**: look con un nome (*Intensità*, *Colore*, *Posizione*, *Beam* o *Completa*). Una palette si usa in tante cue: se la modifichi, cambiano tutte. Con **Registra dal palco** memorizza i valori attuali di ogni faro: è utile per le posizioni delle teste mobili, perché ognuna punta nel suo punto.
+- **Cue list**: una sequenza di cue (quadri luce). Ogni cue ha:
+  - un numero (anche decimale, es. 2.5);
+  - un nome;
+  - la **dissolvenza**, il **ritardo** e l'**avvio**: con GO, *follow* (subito dopo la precedente) oppure automatico dopo un'attesa;
+  - una o più righe: a quali fari si applica (tutti, un gruppo o un faro), quali palette, quali valori (intensità, colore, posizione, zoom, strobo) e, se vuoi, un **effetto**.
+- **Tracking** (attivo di default): i valori restano finché una cue successiva non li cambia, come nei teatri. Senza tracking ogni cue contiene solo quello che c'è scritto.
+- **GO** (⌘G), **Back**, **Rilascia**, **Livello** della lista e **Loop**. Con **Registra dal palco** crei una cue da quello che si vede ora.
+- Le cue list stanno **sopra la timeline**: dove una cue imposta un faro, vince la cue. Rilasciando la lista torna la timeline.
+
+## 4d. Effetti avanzati e pixel mapping
+
+Nell'inspector di un clip (o in una riga di cue) scegli:
+
+- **Shape avanzato**: un'onda (sinusoide, triangolo, quadra, dente di sega, impulso, casuale) applicata a intensità, colore, pan, tilt, cerchio, otto o zoom. Si regolano:
+  - ampiezza e centro;
+  - **sfasamento** tra i fari (0 = tutti insieme, 1 = un giro completo);
+  - **verso**;
+  - **ali** (parti speculari), **gruppi** (il disegno si ripete ogni N fari) e **blocchi** (N fari vicini si muovono insieme).
+- **Pixel mapping**: un disegno (arcobaleno, sfumatura, barre, linea che corre, onda, cerchi, plasma, fuoco, scintille) proiettato sulla **pianta dello stage**. Ogni faro prende il colore del punto in cui si trova. Le **barre e i tubi a pixel** (es. *Barra LED pixel 8 celle*, *Tubo LED pixel 16 celle* o i profili GDTF con celle) ricevono un colore diverso per ogni cella.
+
+## 4e. Fari professionali: GDTF e MVR
+
+- **GDTF**: il formato ufficiale con cui i produttori pubblicano i fari (gdtf-share.com, oltre 10.000 modelli). Vai in **Libreria fari → Importa GDTF / file**: vengono letti modi DMX, canali a 16 bit, ruote colori con i colori reali, shutter e strobo, celle pixel ed escursione pan/tilt.
+- **MVR**: la scena completa esportata da Vectorworks, grandMA3, Capture e simili. Vai in **Patch e gruppi → Importa MVR** (oppure menu *File*): arrivano fari, profili GDTF, indirizzi DMX e posizioni sul palco, e per ogni modello viene creato un gruppo.
+
 ## 5. Uscite DMX
 
 | Uscita | Quando usarla |
@@ -57,6 +87,8 @@ Nella sezione **Stage e location** componi il palco e vedi come rende la program
 | **sACN** | Lo standard ESTA, molto diffuso nei teatri. IP vuoto = multicast. |
 | **Enttec DMX USB Pro** (e compatibili) | Un universo via USB, collegamento diretto ai fari. |
 | **Open DMX / FTDI** | Interfacce USB economiche. Sperimentale: per gli show si consiglia una "Pro" o un nodo di rete. |
+
+Per mandare universi diversi a nodi di rete diversi, attiva **Solo universi** sull'uscita e scegli l'intervallo (es. il nodo A riceve gli universi 1–2, il nodo B il 3–4).
 
 Premi **Applica** dopo ogni modifica. Il **monitor DMX** mostra i 512 canali dell'universo scelto.
 
@@ -71,3 +103,8 @@ Premi **Applica** dopo ogni modifica. Il **monitor DMX** mostra i 512 canali del
 
 - **⌘S** salva lo show in un file `.lightshow`. Il file contiene anche i profili dei fari usati, quindi si apre su qualsiasi Mac con Lights Haty.
 - Il brano audio non viene copiato nel file. Se sposti lo show su un altro Mac, porta anche il file audio e reimportalo dalla sezione Audio.
+
+### Backup e recupero
+
+- Ogni minuto l'app salva una **copia automatica** dello show aperto. Se si chiude male (crash, Mac spento), alla riapertura propone di **ripristinarla**.
+- A ogni salvataggio la versione precedente del file va in una **cartella di backup** (le ultime 30). Per aprirla: menu *File → Apri cartella dei backup*.

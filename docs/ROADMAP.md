@@ -12,9 +12,18 @@
 - QLab via OSC: play/stop/go/cue/seek/sync/blackout/master, scaletta, invio GO/Stop a QLab.
 - CI su GitHub che testa e produce il `.dmg`.
 
+## ✅ Funzioni da console professionale
+
+- [x] Palette (intensità, colore, posizione, beam) e cue list con tracking, dissolvenze, follow/wait, GO/Back/salto/rilascio da QLab.
+- [x] Effetti shape con fase, ali, gruppi e blocchi; pixel mapping sulla pianta e fari a celle.
+- [x] Timecode MTC da QLab.
+- [x] Backup automatico e recupero dopo una chiusura anomala; uscite di rete con intervalli di universi.
+- [ ] Controller MIDI fisico (fader e tasti), se servirà in futuro.
+- [ ] Timecode LTC (audio).
+
 ## Tappa 2: sincronizzazione professionale
 
-- [ ] Ricezione del **MIDI Timecode (MTC)** via CoreMIDI, con offset per brano.
+- [x] Ricezione del **MIDI Timecode (MTC)** via CoreMIDI, con offset per brano.
 - [ ] Ricezione **LTC** da ingresso audio.
 - [ ] Interrogazione automatica di `actionElapsed` della cue audio di QLab (il client è già pronto).
 - [ ] Ricezione Art-Net Timecode.
@@ -25,9 +34,9 @@
 - [ ] Annulla/ripeti (undo/redo) completo.
 - [ ] Ridimensionare i clip trascinandone i bordi; selezione multipla; copia/incolla.
 - [ ] Curve di automazione (intensità, colore, posizione) disegnabili.
-- [ ] Libreria di "look" e preset di posizione (es. "pubblico", "batteria", "cantante").
+- [x] Libreria di "look" e preset di posizione (palette).
 - [ ] Programmazione dal vivo registrando da controller MIDI (fader e pulsanti).
-- [ ] Effetti per singoli pixel su barre LED e matrici (canali "matrix" dell'OFL).
+- [x] Effetti per singoli pixel su barre LED e matrici (GDTF e profili pixel integrati). Da fare: canali "matrix" dell'OFL.
 
 ## Tappa 4: più hardware
 
@@ -47,7 +56,8 @@
 
 - [x] Vista **3D** del palco (SceneKit) con location, musicisti, strumenti e fasci animati.
 - [ ] Fumo/haze volumetrico più realistico.
-- [ ] Import di fari **GDTF** (oltre 10.000 modelli professionali, con forme 3D reali dei produttori).
+- [x] Import di fari **GDTF** (oltre 10.000 modelli professionali) e di scene **MVR**.
+- [ ] Forme 3D reali dei fari dai modelli contenuti nei file GDTF.
 - [ ] App **iPad** come telecomando e monitor (stesso motore `LightsCore`).
 - [ ] Firma e notarizzazione Apple (Developer ID), per installare senza l'avviso di Gatekeeper.
 - [ ] Aggiornamenti automatici (Sparkle).

@@ -44,8 +44,25 @@ Per richiamare show diversi con `/haty/play "nome"`, aggiungili alla **Scaletta*
 | `/haty/sync` | secondi | Allinea il tempo: corregge solo se lo scarto supera 40 ms |
 | `/haty/blackout` | `1` / `0` | Blackout attivo / disattivo |
 | `/haty/master` | `0…1` | Master generale |
+| `/haty/list/go` | `"lista"` (facoltativo) | Cue list: GO (prossima cue). Senza nome usa la prima lista |
+| `/haty/list/back` | `"lista"` (facoltativo) | Cue list: torna alla cue precedente |
+| `/haty/list/cue` | `"lista"` (facoltativo) e numero | Cue list: salta alla cue con quel numero, es. `/haty/list/cue "Intro" 5` |
+| `/haty/list/release` | `"lista"` (facoltativo) | Cue list: rilascia (torna la timeline) |
+| `/haty/list/releaseall` | — | Rilascia tutte le cue list |
 
 Gli stessi comandi funzionano da Bitfocus Companion (Stream Deck), TouchOSC, console luci con OSC o script.
+
+## Timecode MTC (sincronizzazione più solida)
+
+Con il timecode Lights Haty segue QLab fotogramma per fotogramma: parte, si ferma e salta insieme a QLab.
+
+1. Sul Mac apri **Configurazione MIDI Audio** → menu *Finestra* → **Mostra Studio MIDI**. Fai doppio clic su **Driver IAC** e spunta **"Il dispositivo è online"**: è un cavo MIDI virtuale interno al Mac.
+2. In QLab: *Workspace Settings → MIDI* → assegna **IAC Driver Bus 1** a una MIDI Patch.
+3. Nel **Group Cue** del brano aggiungi una **Timecode Cue** (tipo **MTC**, 25 fps) con quella patch, che parte insieme alla Audio Cue.
+4. In Lights Haty, sezione **QLab / OSC**, riquadro *Timecode MTC*: scegli **Driver IAC Bus 1** e premi **Avvia**. Il timecode ricevuto compare in verde.
+5. Se la Timecode Cue di QLab parte da un orario diverso da 00:00:00:00 (es. 01:00:00:00), scrivilo in **"Inizio del brano al timecode"**.
+
+Se QLab e Lights Haty sono su due Mac diversi, il timecode passa da un'interfaccia MIDI oppure da una sessione **Rete MIDI** (sempre in Studio MIDI).
 
 ## Comandi verso QLab
 
@@ -55,4 +72,5 @@ Dalla stessa sezione Lights Haty può inviare a QLab (porta 53000) i comandi **G
 
 - Con `/haty/play` inviato nello stesso Group Cue dell'audio, lo scarto è quello della rete locale: pochi millisecondi.
 - Per i brani lunghi o per la massima precisione, si può aggiungere in QLab una seconda Network Cue che invia `/haty/sync <secondi>` nei punti chiave.
-- La **roadmap** prevede anche la lettura del **timecode MIDI (MTC) / LTC** generato da QLab e l'interrogazione automatica di `actionElapsed` della cue audio. Il client per `actionElapsed` è già pronto nel codice (`QLabClient.actionElapsed`).
+- Con il **timecode MTC** (vedi sopra) la sincronizzazione è continua, anche se in QLab metti in pausa o salti.
+- La **roadmap** prevede anche il timecode **LTC** (audio) per gli impianti da tour.
