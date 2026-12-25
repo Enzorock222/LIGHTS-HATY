@@ -92,6 +92,8 @@ struct QLabView: View {
     (127.0.0.1 se QLab è sullo stesso Mac) e la porta qui sopra. Poi in scaletta crea una Network Cue con quella destinazione e \
     il messaggio, ad esempio /haty/play "Nome show". Mettila in gruppo con la Audio Cue del brano (avvio simultaneo) e disattiva \
     "Riproduci l'audio da questo Mac" nella sezione Audio: QLab suona, Lights Haty segue.
+    Serata con più brani: in Timeline aggiungi i brani con "Brano"; ogni Network Cue manda /haty/play "NOME DEL BRANO" \
+    (o il nome dell'intermezzo, es. "INTERMEZZO"). A fine brano l'intermezzo si accende da solo.
     Il patch può essere UDP o TCP. Attenzione: in QLab → Settings → Network → OSC Access la "OSC Listening Port" \
     deve restare 53000, diversa dalla porta qui sopra. Quando QLab invia un comando, nel Registro OSC compare una riga con ←.
     """

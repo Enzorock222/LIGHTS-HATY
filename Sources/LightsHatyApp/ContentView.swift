@@ -67,6 +67,15 @@ struct TransportBar: View {
 
             Spacer()
 
+            if let look = model.activeIntermission {
+                Button { model.clearIntermission() } label: {
+                    Label("Intermezzo: \(look.name)", systemImage: "pause.circle")
+                }
+                .tint(.orange)
+                .help("Intermezzo acceso. Clic per spegnerlo e tornare alla timeline.")
+            } else if let song = model.show.song(at: playback.time) {
+                Text(song.name).font(.system(size: 12, weight: .semibold)).lineLimit(1).foregroundStyle(.secondary)
+            }
             HStack(spacing: 6) {
                 Image(systemName: "sun.max")
                 Slider(value: $model.master, in: 0...1).frame(width: 110)

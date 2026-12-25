@@ -26,6 +26,19 @@ In alto a destra trovi l'IP di questo Mac: ti serve se QLab gira su un computer 
 
 > In QLab 4 la procedura è la stessa: *Settings → Network → Patch* e poi la Network Cue di tipo "OSC message".
 
+## Serata con più brani (consigliato)
+
+Metti tutti i brani nella timeline di **un solo show** (vedi la guida, sezione 4a). In QLab, per ogni brano:
+
+1. Group Cue con la Audio Cue e una Network Cue con il messaggio `/haty/play "NOME DEL BRANO"`, cioè lo stesso nome del blocco sulla timeline.
+2. Per gli spazi tra i brani: Network Cue `/haty/play "INTERMEZZO"`. Non è obbligatoria, perché a fine brano l'intermezzo si accende già da solo.
+
+## Se non comunica
+
+- Nel **Registro OSC** deve comparire una riga con **←** quando premi GO in QLab. Le righe con → sono i comandi che Lights Haty manda a QLab.
+- In QLab → *Settings → Network → OSC Access* la **OSC Listening Port** deve essere **53000**, diversa dalla porta di Lights Haty (7700). Se sono uguali, Lights Haty ora lo segnala in arancione.
+- Il patch può essere **UDP o TCP**, con indirizzo `127.0.0.1` o `localhost`. Lascia vuoto il passcode del patch.
+
 ## 3. Scaletta
 
 Per richiamare show diversi con `/haty/play "nome"`, aggiungili alla **Scaletta** (sezione QLab / OSC). Il nome dello show è quello salvato nel file e si può modificare nella scaletta. Lo show viene caricato e avviato dall'inizio.

@@ -72,7 +72,7 @@ extension Show {
         return list.first { Self.matchKey($0.name) == key } ?? list.first { Self.matchKey($0.name).contains(key) }
     }
 
-    static func matchKey(_ s: String) -> String {
+    public static func matchKey(_ s: String) -> String {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)
             .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
     }

@@ -32,11 +32,23 @@ All'avvio si apre uno **show dimostrativo**: 6 PAR RGBW e 4 teste mobili, già p
 
 - **Righello** (in alto): clicca o trascina per spostare il cursore. Le linee gialle sono i **marcatori**.
 - **Tracce**: ognuna agisce su un gruppo di fari, oppure su tutti. Le tracce più in basso hanno la precedenza su quelle più in alto.
-- **Clip**: clicca per selezionarlo, trascina per spostarlo (con *Aggancia ai battiti* si allinea alla griglia).
+- **Clip**: clicca per selezionarlo, trascina per spostarlo (con *Aggancia ai battiti* si allinea alla griglia). **Trascina il bordo sinistro o destro** per accorciarlo o allungarlo: il puntatore diventa ↔ quando sei sul bordo. **Taglia** (forbici) divide in due, nel punto del cursore rosso, il clip selezionato.
 - **Inspector** (a destra): effetto, colori, intensità, periodo in battiti, sfasamento tra fari, ampiezza del movimento, tempi e dissolvenze.
 - **Effetto al cursore**: aggiunge un clip di 2 battute alla traccia selezionata.
 - **Marcatore**: crea un punto con nome, richiamabile da QLab (`/haty/cue "nome"`) o con **GO**.
 - **Scorciatoie**: barra spaziatrice = play/pausa · ⌘. = stop · ⌘↩ = GO · ⇧⌘B = blackout · ⌘S = salva.
+
+## 4a. Serata con più brani
+
+Una sola timeline può contenere **tutta la scaletta**: ogni brano è un blocco colorato nella corsia **Brani**, sotto il righello.
+
+- **Brano → Brani da file audio…**: scegli uno o più file; vengono messi in fila, ognuno con la sua durata, analisi e BPM. **Brano vuoto** crea un blocco di 3 minuti senza audio.
+- **Sposta** un brano trascinandolo: le luci, i marcatori e i battiti che contiene si spostano con lui. **Trascina i bordi** per accorciarlo o allungarlo.
+- Clic su un brano: nell'Inspector ne cambi **nome**, tempi, file audio e l'**intermezzo** che lo segue.
+- **Nome = nome della cue di QLab**. La Network Cue manda `/haty/play "NOME DEL BRANO"` e Lights Haty parte dall'inizio di quel brano (maiuscole, accenti e spazi non contano).
+- **Intermezzo**: a fine brano le luci passano da sole al look dell'intermezzo (colore, intensità, dissolvenza, fari coinvolti), finché QLab non avvia il brano successivo. Da QLab si richiama anche con `/haty/play "INTERMEZZO"` (il nome si cambia nell'Inspector del brano).
+- **Programmazione automatica**: si fa un brano alla volta. Clicca il brano sulla timeline, poi in *Audio e auto-programmazione* premi *Genera*: cambia solo quel brano.
+- Uno show vecchio con un solo brano si trasforma con **Brano → Trasforma lo show attuale nel primo brano**.
 
 ## 4b. Stage e location
 

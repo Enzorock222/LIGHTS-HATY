@@ -111,8 +111,26 @@ final class AppModel: ObservableObject {
     @Published var analysis: AudioAnalysis?
     @Published var isAnalyzing = false
     @Published var autoOptions = AutoProgrammer.Options()
-    @Published var playAudioLocally = true { didSet { player?.volume = playAudioLocally ? 1 : 0 } }
-    private var player: AVAudioPlayer?
+    @Published var playAudioLocally = true {
+        didSet {
+            player?.volume = playAudioLocally ? 1 : 0
+            for p in songPlayers.values { p.volume = playAudioLocally ? 1 : 0 }
+        }
+    }
+    var player: AVAudioPlayer?
+
+    // MARK: Brani (più brani sulla timeline)
+    @Published var selectedSongID: UUID? { didSet { if selectedSongID != oldValue { songSelectionChanged() } } }
+    /// Intermezzo acceso in questo momento (look fisso tra due brani).
+    @Published var activeIntermission: IntermissionLook?
+    var intermissionStart: Date?
+    var intermissionFrom: [UUID: FixtureState] = [:]
+    var songPlayers: [UUID: AVAudioPlayer] = [:]
+    var activeSongPlayerID: UUID?
+    var lastSongID: UUID?
+    var songAnalyses: [UUID: AudioAnalysis] = [:]
+    /// Brano a cui appartiene `analysis` (forma d'onda e programmazione automatica).
+    @Published var analysisSongID: UUID?
 
     // MARK: Uscite
     @Published var outputConfigs: [OutputConfig] = [] { didSet { saveSettings() } }
@@ -156,8 +174,8 @@ final class AppModel: ObservableObject {
 
     let playback = PlaybackState()
     private var timer: Timer?
-    private var clockStart: Date?
-    private var clockStartTime: TimeInterval = 0
+    var clockStart: Date?
+    var clockStartTime: TimeInterval = 0
     private let renderer = DMXRenderer()
     private var loadingSettings = false
     private var uiTick = 0
@@ -244,19 +262,31 @@ final class AppModel: ObservableObject {
 
     private func tick() {
         if playback.isPlaying {
+            let previous = playback.time
             var t: TimeInterval
-            if let p = player, p.isPlaying {
+            if let pair = activeSongPlayer(), pair.player.isPlaying {
+                t = pair.song.start + pair.player.currentTime
+                clockStart = Date()
+                clockStartTime = t
+            } else if show.songList.isEmpty, let p = player, p.isPlaying {
                 t = p.currentTime
             } else if let start = clockStart {
                 t = clockStartTime + Date().timeIntervalSince(start)
             } else {
                 t = playback.time
             }
-            if t >= show.duration {
+            if let song = show.song(at: previous), t >= song.end {
+                // Fine del brano: ci si ferma e si accende l'intermezzo finché QLab non avvia il successivo.
+                playback.time = song.end
+                pause()
+                startIntermission(song.intermission, after: song)
+                t = song.end
+            } else if t >= show.duration {
                 t = show.duration
                 pause()
             }
             playback.time = t
+            if playback.isPlaying { syncSongAudio() }
         }
         var states = ShowEvaluator.evaluate(show, at: playback.time, blackout: false, library: library)
         if !show.cueListList.isEmpty {
@@ -267,6 +297,7 @@ final class AppModel: ObservableObject {
                                      contexts: needsContext ? ShowEvaluator.effectContexts(show, library: library) : [:])
             if uiTick % 4 == 0 { publishCueStatus(now: now) }
         }
+        states = applyIntermission(to: states)
         if blackout { for k in states.keys { states[k] = .off } }
         if master < 1 { for k in states.keys { states[k]?.intensity *= master } }
         playback.states = states
@@ -278,9 +309,10 @@ final class AppModel: ObservableObject {
     }
 
     func play(from time: TimeInterval? = nil) {
+        clearIntermission()
         if let time { seek(time) }
         if playback.time >= show.duration { seek(0) }
-        if let p = player {
+        if show.songList.isEmpty, let p = player {
             p.currentTime = playback.time
             p.volume = playAudioLocally ? 1 : 0
             p.play()
@@ -288,16 +320,19 @@ final class AppModel: ObservableObject {
         clockStart = Date()
         clockStartTime = playback.time
         playback.isPlaying = true
+        syncSongAudio(force: true)
     }
 
     func pause() {
         player?.pause()
+        stopSongAudio()
         playback.isPlaying = false
         clockStart = nil
     }
 
     func stop() {
         pause()
+        clearIntermission()
         seek(0)
     }
 
@@ -309,6 +344,7 @@ final class AppModel: ObservableObject {
         player?.currentTime = t
         clockStart = playback.isPlaying ? Date() : nil
         clockStartTime = t
+        if playback.isPlaying { syncSongAudio(force: true) }
     }
 
     func goNextCue() {
@@ -338,6 +374,7 @@ final class AppModel: ObservableObject {
         analysis = nil
         player = nil
         selectedClip = nil
+        resetSongs()
         isDirty = false
     }
 
@@ -363,7 +400,9 @@ final class AppModel: ObservableObject {
             documentURL = url
             analysis = nil
             player = nil
+            resetSongs()
             if let path = s.audioFilePath { loadAudio(url: URL(fileURLWithPath: path), analyze: false) }
+            for song in s.songList { analyzeSong(song, mergeBeats: false) }
             isDirty = false
             statusMessage = "Aperto \(url.lastPathComponent)"
         } catch {
@@ -462,6 +501,18 @@ final class AppModel: ObservableObject {
         guard let a = analysis else { return }
         if show.fixtures.isEmpty {
             alert("Nessun faro nello show", "Aggiungi prima i fari dalla sezione Patch: la programmazione automatica li assegna per ruolo (teste mobili, colore, dimmer, strobo).")
+            return
+        }
+        if !show.songList.isEmpty {
+            guard let song = show.song(analysisSongID) else {
+                alert("Scegli un brano", "Nella timeline clicca il brano da programmare (deve avere il suo file audio), poi torna qui.")
+                return
+            }
+            show = AutoProgrammer().generate(show: show, analysis: a, library: library, options: autoOptions, into: song)
+            selectedClip = nil
+            markDirty()
+            statusMessage = "Programmazione automatica creata per \"\(song.name)\""
+            sidebar = .show
             return
         }
         show = AutoProgrammer().generate(show: show, analysis: a, library: library, options: autoOptions)
@@ -747,6 +798,7 @@ final class AppModel: ObservableObject {
     func execute(_ cmd: ShowCommand) {
         switch cmd {
         case .play(let name):
+            if let name, !name.isEmpty, handleSongCommand(name) { return }
             if let name, !name.isEmpty, name.localizedCaseInsensitiveCompare(show.name) != .orderedSame {
                 if let e = setlist.first(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
                     open(url: URL(fileURLWithPath: e.path))

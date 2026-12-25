@@ -12,6 +12,15 @@ struct AudioView: View {
             VStack(alignment: .leading, spacing: 16) {
                 GroupBox("Brano") {
                     VStack(alignment: .leading, spacing: 8) {
+                        if !model.show.songList.isEmpty {
+                            HStack {
+                                Button { model.addSongsFromAudioPanel() } label: { Label("Aggiungi brani alla serata…", systemImage: "music.note.list") }
+                                Text("Serata con \(model.show.songList.count) brani. Analisi mostrata: \(model.show.song(model.analysisSongID)?.name ?? "nessuna") (clicca un brano nella timeline per cambiarla).")
+                                    .font(.callout).foregroundStyle(.secondary)
+                                Spacer()
+                                if model.isAnalyzing { ProgressView().controlSize(.small); Text("Analisi in corso…") }
+                            }
+                        } else {
                         HStack {
                             Button { model.importAudioPanel() } label: { Label("Importa brano…", systemImage: "music.note") }
                             if let path = model.show.audioFilePath {
@@ -22,6 +31,7 @@ struct AudioView: View {
                             }
                             Spacer()
                             if model.isAnalyzing { ProgressView().controlSize(.small); Text("Analisi in corso…") }
+                        }
                         }
                         Toggle("Riproduci l'audio da questo Mac (disattiva se l'audio lo suona QLab)", isOn: $model.playAudioLocally)
                     }
