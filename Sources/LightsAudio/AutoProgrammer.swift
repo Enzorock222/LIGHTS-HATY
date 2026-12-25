@@ -154,3 +154,61 @@ public struct AutoProgrammer: Sendable {
         return show
     }
 }
+
+// MARK: - Programmazione automatica di un singolo brano in uno show con più brani
+
+extension AutoProgrammer {
+    /// Genera la programmazione automatica solo dentro `song`: le tracce "Auto · …" degli altri brani
+    /// e le tracce fatte a mano restano intatte.
+    public func generate(show input: Show, analysis: AudioAnalysis, library: FixtureLibrary,
+                         options: Options = Options(), into song: SongBlock) -> Show {
+        // 1. Programmazione su uno show temporaneo che parte da 0 e dura quanto il brano.
+        var temp = input
+        temp.songs = nil
+        temp.tracks = []
+        temp.cues = []
+        let gen = generate(show: temp, analysis: analysis, library: library, options: options)
+
+        var out = input
+        // 2. Gruppi "Auto · …": si riusano quelli esistenti (stesso nome) per non rompere gli altri brani.
+        var groupMap: [UUID: UUID] = [:]
+        for g in gen.groups where g.name.hasPrefix(Self.autoPrefix) {
+            if let i = out.groups.firstIndex(where: { $0.name == g.name }) {
+                out.groups[i].fixtureIDs = g.fixtureIDs
+                groupMap[g.id] = out.groups[i].id
+            } else {
+                out.groups.append(g)
+                groupMap[g.id] = g.id
+            }
+        }
+        // 3. Clip spostati nel brano; quelli automatici precedenti dentro il brano vengono sostituiti.
+        for t in out.tracks.indices where out.tracks[t].name.hasPrefix(Self.autoPrefix) {
+            out.tracks[t].clips.removeAll { song.contains($0.start) }
+        }
+        for gt in gen.tracks {
+            let clips: [Clip] = gt.clips.compactMap { c in
+                var c = c
+                c.id = UUID()
+                c.start += song.start
+                guard c.start < song.end else { return nil }
+                c.duration = min(c.duration, song.end - c.start)
+                return c
+            }
+            if let i = out.tracks.firstIndex(where: { $0.name == gt.name }) {
+                out.tracks[i].clips += clips
+            } else {
+                var nt = Track(name: gt.name, groupID: gt.groupID.flatMap { groupMap[$0] })
+                nt.clips = clips
+                out.tracks.append(nt)
+            }
+        }
+        // 4. Marcatori e battiti del brano.
+        if options.addCueMarkers {
+            out.cues.removeAll { $0.name.hasPrefix(Self.autoPrefix) && song.contains($0.time) }
+            out.cues += gen.cues.filter { $0.time < song.duration }.map { CueMarker(name: $0.name, time: $0.time + song.start) }
+            out.cues.sort { $0.time < $1.time }
+        }
+        out.mergeBeats(analysis.beats, bpm: analysis.bpm, into: song)
+        return out
+    }
+}

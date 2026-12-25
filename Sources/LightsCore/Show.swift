@@ -203,6 +203,8 @@ public struct Show: Codable, Hashable, Sendable {
     public var cueLists: [CueList]?
     /// Timecode (in secondi) che corrisponde all'inizio del brano, es. 3600 = 01:00:00:00.
     public var timecodeOffset: Double?
+    /// Brani della serata sulla timeline (facoltativo: nei file precedenti lo show è un brano unico).
+    public var songs: [SongBlock]?
 
     /// Layout del palco, con un valore predefinito se il file non lo contiene.
     public var layout: StageLayout {
