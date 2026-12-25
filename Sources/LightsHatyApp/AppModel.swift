@@ -179,6 +179,9 @@ final class AppModel: ObservableObject {
         oscServer.onMessage = { [weak self] msg, from in
             Task { @MainActor in self?.handleOSC(msg, from: from) }
         }
+        oscServer.onUnrecognized = { [weak self] preview, from in
+            Task { @MainActor in self?.log("← \(from)  pacchetto non OSC ricevuto (\(preview)): controlla che in QLab il patch sia di tipo \"OSC Message\"") }
+        }
         if oscEnabled { startOSC() }
         if mtcEnabled { startMTC() }
         startAutosave()
@@ -705,10 +708,15 @@ final class AppModel: ObservableObject {
             try oscServer.start(port: UInt16(clamping: oscPort))
             oscEnabled = true
             oscError = nil
-            log("In ascolto OSC sulla porta \(oscPort)")
+            if let w = oscServer.tcpWarning {
+                log("In ascolto OSC sulla porta \(oscPort) (solo UDP). \(w)")
+            } else {
+                log("In ascolto OSC sulla porta \(oscPort) (UDP e TCP, anche da \"localhost\")")
+            }
         } catch {
             oscEnabled = false
             oscError = error.localizedDescription
+            log("✗ Ricezione OSC non avviata: \(error.localizedDescription)")
         }
         saveSettings()
     }
@@ -729,7 +737,7 @@ final class AppModel: ObservableObject {
 
     func handleOSC(_ m: OSCMessage, from: String) {
         guard let cmd = ShowCommand.parse(m) else {
-            log("← \(from)  \(m)  (ignorato)")
+            log("← \(from)  \(m)  (ignorato: indirizzo non riconosciuto. I comandi iniziano con /haty/, es. /haty/play)")
             return
         }
         log("← \(from)  \(m)")

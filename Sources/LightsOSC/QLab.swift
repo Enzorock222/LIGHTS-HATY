@@ -76,44 +76,6 @@ public enum ShowCommand: Equatable, Sendable {
     }
 }
 
-/// Server OSC: ascolta su una porta UDP e consegna i messaggi ricevuti.
-public final class OSCServer: @unchecked Sendable {
-    private var socket: UDPSocket?
-    private var thread: Thread?
-    private var running = false
-    public private(set) var port: UInt16 = 0
-    public var onMessage: (@Sendable (OSCMessage, String) -> Void)?
-
-    public init() {}
-
-    public func start(port: UInt16) throws {
-        stop()
-        let s = try UDPSocket(broadcast: false)
-        try s.bind(port: port)
-        s.setReceiveTimeout(seconds: 0.5)
-        socket = s
-        self.port = port
-        running = true
-        let t = Thread { [weak self] in
-            while let self, self.running {
-                guard let (data, from) = s.receive() else { continue }
-                for m in OSC.decode(data) { self.onMessage?(m, from) }
-            }
-        }
-        t.name = "lightshaty.osc-server"
-        t.start()
-        thread = t
-    }
-
-    public func stop() {
-        running = false
-        thread = nil
-        socket = nil
-    }
-
-    public var isRunning: Bool { running }
-}
-
 /// Client per QLab 4/5 (porta OSC 53000).
 /// Riferimento: https://qlab.app/docs/v5/scripting/osc-dictionary-v5/
 public final class QLabClient: @unchecked Sendable {
