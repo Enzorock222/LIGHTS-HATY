@@ -1,0 +1,11 @@
+name: Prova Mac
+on: push
+jobs:
+  prova:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - run: sw_vers && uname -m
