@@ -7,12 +7,62 @@ import LightsOSC
 import Darwin
 #endif
 
+/// "Segui QLab": il modo più semplice e affidabile per avviare le luci da QLab.
+struct FollowQLabBox: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Toggle(isOn: Binding(get: { model.followQLab }, set: { model.setFollowQLab($0) })) {
+                        Text("Segui QLab").font(.headline)
+                    }
+                    .toggleStyle(.switch)
+                    Text("(consigliato)").foregroundStyle(.secondary)
+                    Spacer()
+                    if model.followQLab {
+                        Image(systemName: model.followOK ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(model.followOK ? .green : .orange)
+                    }
+                }
+                if model.followQLab {
+                    Text(model.followStatus).foregroundStyle(model.followOK ? Color.primary : Color.orange)
+                    if !model.followCueName.isEmpty {
+                        Text("Cue in esecuzione: \(model.followCueName)").font(.callout.bold())
+                    }
+                }
+                Text(Self.help).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                let songs = model.show.songList
+                if songs.isEmpty {
+                    Text("Sulla timeline non ci sono ancora brani: aggiungili dall'editor (Brano → Brani da file audio…).")
+                        .font(.callout).foregroundStyle(.orange)
+                } else {
+                    Text("Nomi da dare alle cue di QLab: " + songs.map { "\"\($0.name)\"" }.joined(separator: ", ")
+                         + " · intermezzo: \"\(songs[0].intermission.name)\"")
+                        .font(.callout).textSelection(.enabled)
+                }
+            }
+            .padding(6)
+        }
+    }
+
+    static let help = """
+    Lights Haty si collega da solo a QLab (stesso IP e Passcode di "Invio comandi" qui sotto) e guarda quali cue stanno suonando. \
+    Quando in QLab parte una cue che ha lo stesso nome di un brano della timeline, il brano parte da solo, a tempo con QLab. \
+    Quando quella cue finisce o la fermi, si accende l'intermezzo. Non servono Network Cue né porte: funziona anche con il firewall attivo. \
+    Basta che la cue audio (o il Group) in QLab si chiami come il brano.
+    """
+}
+
 struct QLabView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                FollowQLabBox()
+
                 GroupBox("Ricezione comandi OSC (QLab → Lights Haty)") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {

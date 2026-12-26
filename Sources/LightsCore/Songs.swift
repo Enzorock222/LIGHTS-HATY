@@ -176,3 +176,41 @@ public func splitClip(_ clip: Clip, at t: TimeInterval) -> (Clip, Clip)? {
     b.fadeOut = min(clip.fadeOut, b.duration)
     return (a, b)
 }
+
+// MARK: - Seguire QLab
+
+/// Cosa accendere in base ai nomi delle cue di QLab in esecuzione.
+public enum SongFollowTarget: Equatable, Sendable {
+    /// Il brano e l'indice (nell'elenco ricevuto) della cue che lo ha attivato.
+    case song(SongBlock, cueIndex: Int)
+    /// Una cue con il nome dell'intermezzo del brano indicato.
+    case intermission(SongBlock, cueIndex: Int)
+}
+
+extension Show {
+    /// Sceglie il brano da seguire tra le cue in esecuzione (prima corrispondenza esatta del nome,
+    /// poi un nome che contiene quello del brano; tra più cue vince l'ultima della lista, cioè la più
+    /// recente). `lastSongID` serve a scegliere quale intermezzo, se più brani ne hanno lo stesso nome.
+    public func followTarget(runningCueNames names: [String], lastSongID: UUID? = nil) -> SongFollowTarget? {
+        let songs = songList
+        guard !songs.isEmpty else { return nil }
+        let keys = names.map(Show.matchKey)
+        for (i, k) in keys.enumerated().reversed() where !k.isEmpty {
+            if let s = songs.first(where: { Show.matchKey($0.name) == k }) { return .song(s, cueIndex: i) }
+        }
+        for (i, k) in keys.enumerated().reversed() where !k.isEmpty {
+            let withLook = songs.filter { Show.matchKey($0.intermission.name) == k }
+            if !withLook.isEmpty {
+                return .intermission(withLook.first(where: { $0.id == lastSongID }) ?? withLook[0], cueIndex: i)
+            }
+        }
+        // Nome della cue che contiene il nome del brano (es. "01 MADRE MADRE.wav").
+        for (i, k) in keys.enumerated().reversed() where !k.isEmpty {
+            if let s = songs.filter({ !Show.matchKey($0.name).isEmpty && k.contains(Show.matchKey($0.name)) })
+                .max(by: { $0.name.count < $1.name.count }) {
+                return .song(s, cueIndex: i)
+            }
+        }
+        return nil
+    }
+}

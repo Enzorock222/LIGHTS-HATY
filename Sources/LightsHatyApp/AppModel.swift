@@ -145,10 +145,20 @@ final class AppModel: ObservableObject {
     @Published var oscPort: Int = 7700 { didSet { saveSettings() } }
     @Published var oscLog: [String] = []
     @Published var oscError: String?
-    @Published var qlabHost = "127.0.0.1" { didSet { saveSettings() } }
-    @Published var qlabPasscode = "" { didSet { saveSettings() } }
+    @Published var qlabHost = "127.0.0.1" { didSet { saveSettings(); restartFollowIfNeeded(oldValue != qlabHost) } }
+    @Published var qlabPasscode = "" { didSet { saveSettings(); restartFollowIfNeeded(oldValue != qlabPasscode) } }
     @Published var setlist: [SetlistEntry] = [] { didSet { saveSettings() } }
     let oscServer = OSCServer()
+
+    // MARK: Segui QLab
+    @Published var followQLab = false
+    @Published var followStatus = "Spento"
+    @Published var followOK = false
+    @Published var followCueName = ""
+    var follower: QLabFollower?
+    var followedCueID: String?
+    var followedSongID: UUID?
+    var lastElapsedRequest = Date.distantPast
 
     @Published var statusMessage = "Pronto"
 
@@ -202,6 +212,7 @@ final class AppModel: ObservableObject {
         }
         if oscEnabled { startOSC() }
         if mtcEnabled { startMTC() }
+        if followQLab { startFollowQLab() }
         startAutosave()
         // Barra spaziatrice = play/pausa, tranne quando si sta scrivendo in un campo di testo.
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
@@ -229,12 +240,14 @@ final class AppModel: ObservableObject {
         var setlist: [SetlistEntry]
         var mtcEnabled: Bool?
         var mtcSourceName: String?
+        var followQLab: Bool?
     }
 
     func saveSettings() {
         guard !loadingSettings else { return }
         let s = Settings(outputs: outputConfigs, oscEnabled: oscEnabled, oscPort: oscPort, qlabHost: qlabHost,
-                         qlabPasscode: qlabPasscode, setlist: setlist, mtcEnabled: mtcEnabled, mtcSourceName: mtcSourceName)
+                         qlabPasscode: qlabPasscode, setlist: setlist, mtcEnabled: mtcEnabled, mtcSourceName: mtcSourceName,
+                         followQLab: followQLab)
         if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: "settings.v1") }
     }
 
@@ -250,6 +263,7 @@ final class AppModel: ObservableObject {
         setlist = s.setlist
         mtcEnabled = s.mtcEnabled ?? false
         mtcSourceName = s.mtcSourceName ?? ""
+        followQLab = s.followQLab ?? false
         loadingSettings = false
     }
 

@@ -4,6 +4,20 @@ Lights Haty si integra con QLab tramite **OSC** (Open Sound Control).
 
 Lo schema consigliato è: **QLab gestisce la scaletta e l'audio, Lights Haty esegue le luci**. Quando parte una cue di QLab, QLab invia un comando OSC a Lights Haty, che avvia lo show giusto in sincronia.
 
+## Segui QLab (il modo più semplice, consigliato)
+
+Lights Haty si collega da solo a QLab e guarda quali cue stanno suonando: **non servono Network Cue,
+patch o porte**, e funziona anche quando il firewall del Mac blocca i messaggi in arrivo.
+
+1. In QLab: Settings → Network → **OSC Access**. La porta di ascolto resta **53000**. Se hai messo un
+   passcode, scrivilo in Lights Haty nel campo **Passcode OSC** (riquadro "Invio comandi").
+2. In Lights Haty: pagina **QLab / OSC e scaletta** → accendi **Segui QLab**. Deve comparire
+   la spunta verde "Collegato a QLab".
+3. In QLab dai alla **cue audio** (o al Group) di ogni brano **lo stesso nome del brano** sulla timeline
+   di Lights Haty (maiuscole, accenti e spazi doppi non contano; va bene anche "01 MADRE MADRE.wav").
+4. Premi GO in QLab: il brano parte, a tempo con QLab. Quando la cue finisce o la fermi, si accende
+   l'intermezzo. Una cue chiamata come l'intermezzo (es. "INTERMEZZO") lo accende subito.
+
 ## 1. Avviare il server OSC in Lights Haty
 
 Sezione **QLab / OSC e scaletta** → porta (predefinita `7700`) → **Avvia**.
