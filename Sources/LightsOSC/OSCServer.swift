@@ -127,9 +127,10 @@ extension OSC {
 /// Server OSC: riceve i comandi via UDP **e** TCP sulla stessa porta, da IPv4 e IPv6
 /// (quindi funziona sia con `127.0.0.1` sia con `localhost`).
 ///
-/// La porta NON è condivisa: se un altro programma la sta già usando (es. QLab con la porta
-/// di ascolto impostata uguale), l'avvio fallisce con un errore chiaro invece di restare
-/// "in ascolto" senza ricevere nulla.
+/// IPv4 e IPv6 usano socket separati: su macOS un socket IPv6 "dual stack" può essere aperto anche
+/// quando un altro programma tiene la stessa porta in IPv4, e allora i messaggi vanno all'altro
+/// programma senza nessun errore. Con un socket IPv4 dedicato (e senza porta condivisa) un conflitto
+/// viene sempre scoperto. In più `selfTest()` verifica che i messaggi arrivino davvero.
 public final class OSCServer: @unchecked Sendable {
     public enum ServerError: Error, LocalizedError, Equatable {
         case portInUse(UInt16)
@@ -137,27 +138,29 @@ public final class OSCServer: @unchecked Sendable {
         public var errorDescription: String? {
             switch self {
             case .portInUse(let p):
-                return "La porta \(p) è già usata da un altro programma. Spesso è QLab: in QLab apri Settings → Network → OSC Access e controlla che la \"OSC Listening Port\" sia 53000 (non \(p)). Poi premi Avvia qui."
+                return "La porta \(p) è già usata da un altro programma. Spesso è QLab: in QLab apri Settings → Network → OSC Access e controlla che la \"OSC Listening Port\" sia 53000 (non \(p)). Oppure scegli qui un'altra porta (es. 9000) e scrivila anche nel patch di QLab."
             case .socket(let e):
                 return "Impossibile aprire la ricezione OSC (errore \(e))."
             }
         }
     }
 
-    public enum Transport: String, Sendable { case udp = "UDP", tcp = "TCP" }
-
     private let lock = NSLock()
+    private var generation = 0
     private var running = false
-    private var udpFD: Int32 = -1
-    private var tcpFD: Int32 = -1
+    private var sockets: [Int32] = []
     public private(set) var port: UInt16 = 0
     /// Avviso se la parte TCP non è partita (la ricezione UDP funziona comunque).
     public private(set) var tcpWarning: String?
 
-    /// Messaggio ricevuto: messaggio, indirizzo del mittente, trasporto.
+    /// Messaggio ricevuto: messaggio, indirizzo del mittente.
     public var onMessage: (@Sendable (OSCMessage, String) -> Void)?
     /// Pacchetto ricevuto ma non interpretabile come OSC: anteprima, mittente.
     public var onUnrecognized: (@Sendable (String, String) -> Void)?
+
+    private static let selfTestAddress = "/haty/__selftest"
+    private var selfTestToken = ""
+    private var selfTestReceived = false
 
     public init() {}
 
@@ -165,27 +168,35 @@ public final class OSCServer: @unchecked Sendable {
 
     public func start(port: UInt16) throws {
         stop()
-        // UDP: obbligatorio.
-        let udp = try Self.openSocket(datagram: true, port: port)
-        // TCP: facoltativo (QLab può usare anche TCP).
-        var tcp: Int32 = -1
+        // UDP: IPv4 obbligatorio (è quello che usano QLab e quasi tutti), IPv6 se disponibile.
+        let udp4 = try Self.openSocket(ipv6: false, datagram: true, port: port)
+        var udp = [udp4]
+        if let u6 = try? Self.openSocket(ipv6: true, datagram: true, port: port) { udp.append(u6) }
+        // TCP: facoltativo.
+        var tcp: [Int32] = []
         tcpWarning = nil
-        do {
-            tcp = try Self.openSocket(datagram: false, port: port)
-            if listen(tcp, 16) != 0 { close(tcp); tcp = -1; tcpWarning = "Ricezione TCP non disponibile: uso solo UDP." }
-        } catch {
+        for v6 in [false, true] {
+            if let t = try? Self.openSocket(ipv6: v6, datagram: false, port: port) {
+                if listen(t, 16) == 0 { tcp.append(t) } else { close(t) }
+            }
+        }
+        if tcp.isEmpty {
             tcpWarning = "Ricezione TCP non disponibile sulla porta \(port): uso solo UDP. Imposta il patch di QLab su UDP."
         }
-        let tcpListener = tcp
         lock.lock()
-        udpFD = udp; tcpFD = tcpListener; running = true; self.port = port
+        generation += 1
+        let gen = generation
+        sockets = udp + tcp
+        running = true
+        self.port = port
         lock.unlock()
 
-        let ut = Thread { [weak self] in self?.udpLoop(udp) }
+        let udpFDs = udp, tcpFDs = tcp
+        let ut = Thread { [weak self] in self?.udpLoop(udpFDs, gen: gen) }
         ut.name = "lightshaty.osc-udp"
         ut.start()
-        if tcpListener >= 0 {
-            let tt = Thread { [weak self] in self?.tcpAcceptLoop(tcpListener) }
+        if !tcpFDs.isEmpty {
+            let tt = Thread { [weak self] in self?.tcpAcceptLoop(tcpFDs, gen: gen) }
             tt.name = "lightshaty.osc-tcp"
             tt.start()
         }
@@ -194,34 +205,77 @@ public final class OSCServer: @unchecked Sendable {
     public func stop() {
         lock.lock()
         running = false
-        let u = udpFD, t = tcpFD
-        udpFD = -1; tcpFD = -1
+        generation += 1
+        let fds = sockets
+        sockets = []
         lock.unlock()
-        // I thread controllano `running` al massimo ogni mezzo secondo e chiudono i loro socket;
-        // i socket principali si chiudono qui per liberare subito la porta.
-        if u >= 0 { close(u) }
-        if t >= 0 { close(t) }
+        for fd in fds { close(fd) }
+    }
+
+    /// Manda un messaggio di prova a se stesso (127.0.0.1) e controlla che arrivi.
+    /// false = la porta è aperta ma i messaggi li riceve un altro programma.
+    public func selfTest(timeout: Double = 1.0) -> Bool {
+        let token = UUID().uuidString
+        lock.lock()
+        let p = port, ok = running
+        selfTestToken = token
+        selfTestReceived = false
+        lock.unlock()
+        guard ok else { return false }
+        let packet = OSCMessage(Self.selfTestAddress, [.string(token)]).encoded()
+        #if canImport(Glibc)
+        let fd = socket(AF_INET, Int32(SOCK_DGRAM.rawValue), 0)
+        #else
+        let fd = socket(AF_INET, SOCK_DGRAM, 0)
+        #endif
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var a = sockaddr_in()
+        a.sin_family = sa_family_t(AF_INET)
+        a.sin_port = p.bigEndian
+        a.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        #if canImport(Darwin)
+        a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        #endif
+        let end = Date().addingTimeInterval(timeout)
+        var nextSend = Date.distantPast
+        while Date() < end {
+            if Date() >= nextSend {
+                _ = packet.withUnsafeBytes { buf in
+                    withUnsafePointer(to: &a) {
+                        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                            sendto(fd, buf.baseAddress, buf.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                        }
+                    }
+                }
+                nextSend = Date().addingTimeInterval(0.25)
+            }
+            lock.lock(); let got = selfTestReceived; lock.unlock()
+            if got { return true }
+            usleep(20_000)
+        }
+        return false
     }
 
     // MARK: Socket
 
-    /// Apre un socket legato a tutte le interfacce. Prova prima IPv6 "dual stack" (accetta anche IPv4),
-    /// poi solo IPv4.
-    static func openSocket(datagram: Bool, port: UInt16) throws -> Int32 {
+    /// Apre un socket legato a tutte le interfacce, IPv4 oppure IPv6 (solo IPv6).
+    /// La porta non è condivisa con altri programmi (niente SO_REUSEPORT).
+    static func openSocket(ipv6: Bool, datagram: Bool, port: UInt16) throws -> Int32 {
         #if canImport(Glibc)
         let type = Int32(datagram ? SOCK_DGRAM.rawValue : SOCK_STREAM.rawValue)
         #else
         let type = datagram ? SOCK_DGRAM : SOCK_STREAM
         #endif
-        var on: Int32 = 1, off: Int32 = 0
+        var on: Int32 = 1
         let size = socklen_t(MemoryLayout<Int32>.size)
-
-        // IPv6 dual stack
-        let fd6 = socket(AF_INET6, type, 0)
-        if fd6 >= 0 {
-            setsockopt(fd6, Int32(IPPROTO_IPV6), IPV6_V6ONLY, &off, size)
-            // TCP: SO_REUSEADDR permette di riavviare subito dopo uno stop (non condivide la porta con altri).
-            if !datagram { setsockopt(fd6, SOL_SOCKET, SO_REUSEADDR, &on, size) }
+        let fd = socket(ipv6 ? AF_INET6 : AF_INET, type, 0)
+        guard fd >= 0 else { throw ServerError.socket(errno) }
+        // TCP: SO_REUSEADDR permette di riavviare subito dopo uno stop (non condivide la porta con altri).
+        if !datagram { setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, size) }
+        let r: Int32
+        if ipv6 {
+            setsockopt(fd, Int32(IPPROTO_IPV6), IPV6_V6ONLY, &on, size)
             var a = sockaddr_in6()
             a.sin6_family = sa_family_t(AF_INET6)
             a.sin6_port = port.bigEndian
@@ -229,38 +283,30 @@ public final class OSCServer: @unchecked Sendable {
             #if canImport(Darwin)
             a.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
             #endif
-            let r = withUnsafePointer(to: &a) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd6, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) }
+            r = withUnsafePointer(to: &a) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) }
             }
-            if r == 0 { return fd6 }
-            let e = errno
-            close(fd6)
-            if e == EADDRINUSE { throw ServerError.portInUse(port) }
-        }
-
-        // Solo IPv4
-        let fd4 = socket(AF_INET, type, 0)
-        guard fd4 >= 0 else { throw ServerError.socket(errno) }
-        if !datagram { setsockopt(fd4, SOL_SOCKET, SO_REUSEADDR, &on, size) }
-        var a = sockaddr_in()
-        a.sin_family = sa_family_t(AF_INET)
-        a.sin_port = port.bigEndian
-        a.sin_addr = in_addr(s_addr: INADDR_ANY)
-        #if canImport(Darwin)
-        a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        #endif
-        let r = withUnsafePointer(to: &a) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd4, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        } else {
+            var a = sockaddr_in()
+            a.sin_family = sa_family_t(AF_INET)
+            a.sin_port = port.bigEndian
+            a.sin_addr = in_addr(s_addr: INADDR_ANY)
+            #if canImport(Darwin)
+            a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            #endif
+            r = withUnsafePointer(to: &a) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            }
         }
         guard r == 0 else {
             let e = errno
-            close(fd4)
+            close(fd)
             throw e == EADDRINUSE ? ServerError.portInUse(port) : ServerError.socket(e)
         }
-        return fd4
+        return fd
     }
 
-    /// Indirizzo leggibile del mittente ("::ffff:127.0.0.1" diventa "127.0.0.1").
+    /// Indirizzo leggibile del mittente ("::1" diventa "localhost").
     static func describe(_ storage: inout sockaddr_storage) -> String {
         var host = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN) + 1)
         if Int32(storage.ss_family) == AF_INET6 {
@@ -284,68 +330,84 @@ public final class OSCServer: @unchecked Sendable {
         return s
     }
 
-    /// Attende dati su un socket per al massimo `ms` millisecondi.
-    static func wait(_ fd: Int32, ms: Int32) -> Bool {
-        var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-        return poll(&p, 1, ms) > 0 && (p.revents & Int16(POLLIN)) != 0
+    /// Attende dati su uno dei socket per al massimo `ms` millisecondi; restituisce quelli pronti.
+    static func wait(_ fds: [Int32], ms: Int32) -> [Int32] {
+        var p = fds.map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+        #if canImport(Glibc)
+        let n = poll(&p, nfds_t(p.count), ms)
+        #else
+        let n = poll(&p, UInt32(p.count), ms)
+        #endif
+        guard n > 0 else { return [] }
+        return p.filter { ($0.revents & Int16(POLLIN)) != 0 }.map(\.fd)
     }
 
-    private func stillRunning(_ fd: Int32, udp: Bool) -> Bool {
+    private func alive(_ gen: Int) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        return running && (udp ? udpFD == fd : tcpFD == fd)
+        return running && generation == gen
     }
 
     private func deliver(_ data: [UInt8], from: String) {
         let msgs = OSC.decodeAny(data)
         if msgs.isEmpty {
             onUnrecognized?(OSC.preview(data), from)
-        } else {
-            for m in msgs { onMessage?(m, from) }
+            return
+        }
+        for m in msgs {
+            if m.address == Self.selfTestAddress {
+                lock.lock()
+                if m.arguments.first?.stringValue == selfTestToken { selfTestReceived = true }
+                lock.unlock()
+                continue
+            }
+            onMessage?(m, from)
         }
     }
 
     // MARK: Cicli di ricezione
 
-    private func udpLoop(_ fd: Int32) {
+    private func udpLoop(_ fds: [Int32], gen: Int) {
         var buf = [UInt8](repeating: 0, count: 65536)
-        while stillRunning(fd, udp: true) {
-            guard Self.wait(fd, ms: 500) else { continue }
-            var storage = sockaddr_storage()
-            var len = socklen_t(MemoryLayout<sockaddr_storage>.size)
-            let n = buf.withUnsafeMutableBytes { b in
-                withUnsafeMutablePointer(to: &storage) {
-                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { recvfrom(fd, b.baseAddress, b.count, 0, $0, &len) }
+        while alive(gen) {
+            for fd in Self.wait(fds, ms: 500) {
+                var storage = sockaddr_storage()
+                var len = socklen_t(MemoryLayout<sockaddr_storage>.size)
+                let n = buf.withUnsafeMutableBytes { b in
+                    withUnsafeMutablePointer(to: &storage) {
+                        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { recvfrom(fd, b.baseAddress, b.count, 0, $0, &len) }
+                    }
                 }
+                guard n > 0 else { continue }
+                deliver(Array(buf[0..<n]), from: Self.describe(&storage) + " · UDP")
             }
-            guard n > 0 else { continue }
-            deliver(Array(buf[0..<n]), from: Self.describe(&storage) + " · UDP")
         }
     }
 
-    private func tcpAcceptLoop(_ fd: Int32) {
-        while stillRunning(fd, udp: false) {
-            guard Self.wait(fd, ms: 500) else { continue }
-            var storage = sockaddr_storage()
-            var len = socklen_t(MemoryLayout<sockaddr_storage>.size)
-            let client = withUnsafeMutablePointer(to: &storage) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { accept(fd, $0, &len) }
+    private func tcpAcceptLoop(_ fds: [Int32], gen: Int) {
+        while alive(gen) {
+            for fd in Self.wait(fds, ms: 500) {
+                var storage = sockaddr_storage()
+                var len = socklen_t(MemoryLayout<sockaddr_storage>.size)
+                let client = withUnsafeMutablePointer(to: &storage) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { accept(fd, $0, &len) }
+                }
+                guard client >= 0 else { continue }
+                let from = Self.describe(&storage) + " · TCP"
+                let t = Thread { [weak self] in
+                    self?.tcpClientLoop(client, gen: gen, from: from)
+                    close(client)
+                }
+                t.name = "lightshaty.osc-tcp-client"
+                t.start()
             }
-            guard client >= 0 else { continue }
-            let from = Self.describe(&storage) + " · TCP"
-            let t = Thread { [weak self] in
-                self?.tcpClientLoop(client, listener: fd, from: from)
-                close(client)
-            }
-            t.name = "lightshaty.osc-tcp-client"
-            t.start()
         }
     }
 
-    private func tcpClientLoop(_ fd: Int32, listener: Int32, from: String) {
+    private func tcpClientLoop(_ fd: Int32, gen: Int, from: String) {
         var decoder = OSCStreamDecoder()
         var buf = [UInt8](repeating: 0, count: 65536)
-        while stillRunning(listener, udp: false) {
-            guard Self.wait(fd, ms: 500) else { continue }
+        while alive(gen) {
+            guard !Self.wait([fd], ms: 500).isEmpty else { continue }
             let n = buf.withUnsafeMutableBytes { recv(fd, $0.baseAddress, $0.count, 0) }
             guard n > 0 else { return }   // connessione chiusa
             for packet in decoder.feed(Array(buf[0..<n])) { deliver(packet, from: from) }

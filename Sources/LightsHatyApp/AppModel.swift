@@ -764,12 +764,58 @@ final class AppModel: ObservableObject {
             } else {
                 log("In ascolto OSC sulla porta \(oscPort) (UDP e TCP, anche da \"localhost\")")
             }
+            verifyOSCReception()
         } catch {
             oscEnabled = false
             oscError = error.localizedDescription
             log("✗ Ricezione OSC non avviata: \(error.localizedDescription)")
         }
         saveSettings()
+    }
+
+    /// Autotest: Lights Haty manda un messaggio a se stesso. Se non arriva, un altro programma
+    /// sta ricevendo i messaggi su quella porta: lo si cerca e lo si scrive nel registro.
+    func verifyOSCReception() {
+        let server = oscServer
+        let port = oscPort
+        Task.detached(priority: .utility) {
+            let ok = server.selfTest(timeout: 1.5)
+            let culprit = ok ? "" : AppModel.processesUsing(port: port)
+            await MainActor.run {
+                if ok {
+                    self.oscError = nil
+                    self.log("✓ Autotest ricezione OK: Lights Haty riceve i messaggi sulla porta \(port)")
+                } else {
+                    let who = culprit.isEmpty ? "un altro programma" : culprit
+                    let msg = "La porta \(port) è aperta ma i messaggi li riceve \(who). Chiudi quel programma oppure scegli qui un'altra porta (es. 9000), premi Avvia e scrivi la stessa porta nel patch di QLab."
+                    self.oscError = msg
+                    self.log("✗ Autotest ricezione fallito: \(msg)")
+                }
+            }
+        }
+    }
+
+    /// Programmi che usano una porta (tramite lsof), escluso Lights Haty.
+    nonisolated static func processesUsing(port: Int) -> String {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        p.arguments = ["-nP", "-iUDP:\(port)", "-iTCP:\(port)"]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = Pipe()
+        do { try p.run() } catch { return "" }
+        p.waitUntilExit()
+        let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let me = ProcessInfo.processInfo.processIdentifier
+        var names: [String] = []
+        for line in text.split(separator: "\n").dropFirst() {
+            let cols = line.split(separator: " ", omittingEmptySubsequences: true)
+            guard cols.count > 1, let pid = Int32(cols[1]), pid != me else { continue }
+            let name = String(cols[0]).replacingOccurrences(of: "\\x20", with: " ")
+            let label = "\"\(name)\" (pid \(pid))"
+            if !names.contains(label) { names.append(label) }
+        }
+        return names.joined(separator: ", ")
     }
 
     func stopOSC() {

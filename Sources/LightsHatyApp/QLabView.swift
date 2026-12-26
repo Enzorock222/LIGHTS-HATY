@@ -21,6 +21,8 @@ struct QLabView: View {
                             if model.oscEnabled {
                                 Button("Ferma") { model.stopOSC() }
                                 Label("In ascolto", systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.green)
+                                Button("Prova ricezione") { model.verifyOSCReception() }
+                                    .help("Lights Haty manda un messaggio a se stesso e controlla che arrivi")
                             } else {
                                 Button("Avvia") { model.startOSC() }
                             }

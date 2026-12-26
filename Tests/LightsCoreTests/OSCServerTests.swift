@@ -164,6 +164,42 @@ final class OSCServerTests: XCTestCase {
         }
     }
 
+    func testSelfTestPasses() throws {
+        let port = freePort()
+        let (server, inbox) = try startServer(port: port)
+        defer { server.stop() }
+        XCTAssertTrue(server.selfTest(timeout: 2))
+        XCTAssertTrue(inbox.wait(count: 1, timeout: 0.3).isEmpty, "il messaggio di autotest non deve arrivare all'app")
+    }
+
+    /// Un altro programma tiene la porta in IPv4 con SO_REUSEPORT (come fanno molte app):
+    /// Lights Haty deve accorgersene invece di restare in ascolto senza ricevere.
+    func testPortHeldByOtherProgramWithReusePortIsDetected() throws {
+        let port = freePort()
+        #if canImport(Glibc)
+        let fd = socket(AF_INET, Int32(SOCK_DGRAM.rawValue), 0)
+        #else
+        let fd = socket(AF_INET, SOCK_DGRAM, 0)
+        #endif
+        defer { close(fd) }
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
+        setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &on, socklen_t(MemoryLayout<Int32>.size))
+        var a = sockaddr_in()
+        a.sin_family = sa_family_t(AF_INET)
+        a.sin_port = port.bigEndian
+        a.sin_addr = in_addr(s_addr: INADDR_ANY)
+        let r = withUnsafePointer(to: &a) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        XCTAssertEqual(r, 0)
+        let s = OSCServer()
+        XCTAssertThrowsError(try s.start(port: port)) { e in
+            XCTAssertEqual(e as? OSCServer.ServerError, .portInUse(port))
+        }
+        s.stop()
+    }
+
     func testRestartAfterStopReusesPort() throws {
         let port = freePort()
         let s = OSCServer()
